@@ -6,6 +6,28 @@ export type Skill = {
   auto: boolean;
 };
 
+export type SkillSelection =
+  | { kind: "prompt"; text: string; context: string }
+  | { kind: "reply"; text: string; message: string };
+
+export function skillFromSelection(
+  selection: SkillSelection,
+  history: readonly { id: string; role: string; text: string }[],
+) {
+  let request: string;
+  if (selection.kind === "prompt") {
+    request = selection.context;
+  } else {
+    const index = history.findIndex((entry) => entry.id === selection.message);
+    request =
+      index < 0
+        ? ""
+        : (history.slice(0, index).findLast((entry) => entry.role === "user")?.text ?? "");
+  }
+  const context = request.split("[AIMAX skills")[0]!.split("[Screen context")[0]!.slice(0, 750);
+  return { data: draftSkill(selection.text, context, selection.kind === "reply"), context };
+}
+
 const omit = new Set("the you your for this that and are how what with into using from have please give want would should need make just when more like also can about only use based here were these they then out off new".split(" "));
 const groups = [
   ["Research synthesis", "research papers studies literature citations sources evidence review academic summarize"],

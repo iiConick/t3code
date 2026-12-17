@@ -13,6 +13,7 @@ import {
 import {
   type AssistantTextSelector,
   captureAssistantTextSelection,
+  captureTimelineTextSelection,
   createAssistantTextSelector,
   findAssistantCitationText,
 } from "./assistantTextSelection";
@@ -197,6 +198,31 @@ function nativeSelection(
 function capture(viewport: SelectionNode, selection: Selection) {
   return captureAssistantTextSelection(viewport as unknown as HTMLElement, selection);
 }
+
+describe("captureTimelineTextSelection", () => {
+  it("keeps sent prompt highlights separate from citations and surrounding messages", () => {
+    const first = textNode("Make a hello ");
+    const last = textNode("world program");
+    const body = new SelectionNode("DIV", "", { "data-user-message-body": "" }).append(
+      first,
+      new SelectionNode("SPAN").append(last),
+    );
+    const time = textNode("2:45 AM");
+    const reply = textNode("Here you go.");
+    const viewport = new SelectionNode("MAIN").append(body, time, assistantSource(reply));
+    const view = viewport as unknown as HTMLElement;
+    const selection = nativeSelection([first, 7], [last, 5], true);
+    const captured = captureTimelineTextSelection(view, selection);
+
+    expect(captured?.kind).toBe("prompt");
+    if (captured?.kind !== "prompt") throw new Error("Expected a sent prompt");
+    expect(captured.text).toBe("hello world");
+    expect(captured.context).toBe("Make a hello world program");
+    expect(capture(viewport, selection)).toBeNull();
+    expect(captureTimelineTextSelection(view, nativeSelection([first, 7], [time, 2]))).toBeNull();
+    expect(captureTimelineTextSelection(view, nativeSelection([first, 7], [reply, 2]))).toBeNull();
+  });
+});
 
 describe("captureAssistantTextSelection", () => {
   it.each([

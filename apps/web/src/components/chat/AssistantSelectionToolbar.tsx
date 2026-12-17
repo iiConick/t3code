@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
 import {
   captureAssistantTextSelection,
+  captureTimelineTextSelection,
   type AssistantCitationSourceAnchor,
 } from "~/lib/assistantTextSelection";
 import { isEditableFocused } from "~/lib/editableFocus";
@@ -26,6 +27,7 @@ import { primaryServerKeybindingsAtom } from "~/state/server";
 import { Button } from "../ui/button";
 import { usePortalContainer } from "../ui/portal-container";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
+import type { SkillSelection } from "./companion/skills";
 
 export function AssistantSelectionToolbar({
   viewport,
@@ -50,11 +52,10 @@ export function AssistantSelectionToolbar({
   };
 }) {
   const [selection, setSelection] = useState<{
-    citation: AssistantCitation;
-    placement: Pick<
-      Parameters<typeof resolveSelectionToolbarPosition>[0],
-      "bounds" | "selection" | "anchorLeft"
-    >;
+    citation: AssistantCitation | null;
+    skill: SkillSelection;
+    bounds: DOMRect;
+    rect: DOMRect;
     sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -112,10 +113,18 @@ export function AssistantSelectionToolbar({
     // Set before measuring: a narrow timeline wraps the actions, which changes the height, and
     // an earlier position near the right edge would wrap them sooner.
     toolbar.style.left = "0px";
-    toolbar.style.maxWidth = `${resolveSelectionToolbarMaxWidth({ bounds: selection.placement.bounds, viewport })}px`;
+    const { bounds, rect, sourceAnchor, skill } = selection;
+    toolbar.style.maxWidth = `${resolveSelectionToolbarMaxWidth({ bounds, viewport })}px`;
+    const width = toolbar.offsetWidth;
     const position = resolveSelectionToolbarPosition({
-      ...selection.placement,
-      size: { width: toolbar.offsetWidth, height: toolbar.offsetHeight },
+      bounds,
+      selection: rect,
+      // Center the single prompt action on the highlight. Replies keep their aligned action column.
+      anchorLeft:
+        skill.kind === "prompt"
+          ? rect.left + (rect.width - width) / 2
+          : sourceAnchor.source.getBoundingClientRect().left,
+      size: { width, height: toolbar.offsetHeight },
       viewport,
     });
     toolbar.style.left = `${position.x}px`;
@@ -132,10 +141,8 @@ export function AssistantSelectionToolbar({
     if (!viewport) return;
     const clear = () => setSelection(null);
     const update = () => {
-      const nativeSelection = view.getSelection();
-      const captured = captureAssistantTextSelection(viewport, nativeSelection);
-      const messageId = captured?.source.dataset.assistantCitationSource;
-      if (!captured || !messageId) {
+      const captured = captureTimelineTextSelection(viewport, view.getSelection());
+      if (!captured) {
         clear();
         return;
       }
@@ -191,20 +198,33 @@ export function AssistantSelectionToolbar({
         clear();
         return;
       }
-      setSelection({
+      const shared = {
         sourceAnchor: { source: captured.source, range: captured.range, viewport },
+        bounds: viewportRect,
+        rect,
+      };
+      if (captured.kind === "prompt") {
+        setSelection({
+          ...shared,
+          citation: null,
+          skill: { kind: "prompt", text: captured.text, context: captured.context },
+        });
+        return;
+      }
+      const messageId = captured.source.dataset.assistantCitationSource;
+      if (!messageId) {
+        clear();
+        return;
+      }
+      setSelection({
+        ...shared,
         citation: {
           version: 1,
           ...threadRef,
           messageId: MessageId.make(messageId),
           ...captured.selector,
         },
-        placement: {
-          bounds: viewportRect,
-          selection: rect,
-          // The message's own edge, so every selection in it shows the actions in one column.
-          anchorLeft: captured.source.getBoundingClientRect().left,
-        },
+        skill: { kind: "reply", text: captured.selector.text, message: messageId },
       });
     };
     const actions = observeSelectionActions({
@@ -228,32 +248,36 @@ export function AssistantSelectionToolbar({
   }, [hiddenThread, threadRef, view, viewport]);
 
   if (!selection) return null;
-  const tooLong = selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
+  const { citation, skill, sourceAnchor } = selection;
+  const aimax =
+    skill.kind === "prompt" || onCite
+      ? sourceAnchor.source.closest("[data-chat-column]")?.querySelector("[data-aimax]")
+      : null;
+  const readable = citation && readFromHere?.canRead(citation.messageId) === true;
+  if (!aimax && !(citation && (onCite || onAskInSideChat || readable))) return null;
+  const tooLong = citation !== null && citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
   const dismiss = () => {
     actionsRef.current?.cancel();
     setSelection(null);
   };
-  const cite = () => {
-    if (tooLong || !onCite?.(selection.citation, selection.sourceAnchor)) return false;
+  const finish = () => {
     view.getSelection()?.removeAllRanges();
     dismiss();
-    return true;
+  };
+  const cite = () => {
+    if (!citation || tooLong || !onCite?.(citation, sourceAnchor)) return;
+    finish();
   };
   const askInSideChat = () => {
-    if (tooLong || !onAskInSideChat?.(selection.citation)) return;
-    view.getSelection()?.removeAllRanges();
-    dismiss();
+    if (!citation || tooLong || !onAskInSideChat?.(citation)) return;
+    finish();
   };
-  const aimax = selection.sourceAnchor.source.closest("[data-chat-column]")?.querySelector("[data-aimax]");
-  const { messageId } = selection.citation;
-  const readable = readFromHere?.canRead(messageId) === true;
   const read = () => {
-    const { range } = selection.sourceAnchor;
-    readFromHere?.read(messageId, range.startContainer, range.startOffset);
-    view.getSelection()?.removeAllRanges();
-    dismiss();
+    if (!citation) return;
+    const { range } = sourceAnchor;
+    readFromHere?.read(citation.messageId, range.startContainer, range.startOffset);
+    finish();
   };
-  if (!onCite && !onAskInSideChat && !readable) return null;
   return createPortal(
     <div
       ref={toolbarRef}
@@ -269,7 +293,7 @@ export function AssistantSelectionToolbar({
         }
       }}
     >
-      {onCite ? (
+      {citation && onCite ? (
         <Button
           ref={citeButtonRef}
           type="button"
@@ -286,19 +310,21 @@ export function AssistantSelectionToolbar({
             : gt({ context: "verb, button that quotes the selected text" })`Cite`}
         </Button>
       ) : null}
-      {onCite && aimax && (
-        <Button type="button" size="sm" variant="ghost"
+      {aimax && (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
           onClick={() => {
-            aimax.dispatchEvent(new CustomEvent("aimax-skill", {
-              detail: { text: selection.citation.text, message: selection.citation.messageId },
-            }));
-            view.getSelection()?.removeAllRanges();
-            dismiss();
-          }}>
-          <HighlighterIcon />{gt`Create skill`}
+            aimax.dispatchEvent(new CustomEvent<SkillSelection>("aimax-skill", { detail: skill }));
+            finish();
+          }}
+        >
+          <HighlighterIcon aria-hidden="true" className="size-4 text-violet-400" />
+          {gt`Create skill`}
         </Button>
       )}
-      {onAskInSideChat ? (
+      {citation && onAskInSideChat ? (
         <Button type="button" size="sm" variant="ghost" disabled={tooLong} onClick={askInSideChat}>
           <MessagesSquareIcon aria-hidden="true" />
           {gt`Ask in side chat`}
@@ -311,6 +337,6 @@ export function AssistantSelectionToolbar({
         </Button>
       ) : null}
     </div>,
-    portalContainer ?? document.body,
+    portalContainer ?? view.document.body,
   );
 }

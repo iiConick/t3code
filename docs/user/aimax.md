@@ -4,7 +4,9 @@
 
 ## Get a result you liked a second time
 
-Highlight part of a reply and choose **Create skill**. AIMAX looks at the selected example and the preceding request to suggest a name, matching phrases and a reusable style. Highlighting your own text keeps the selected directions. You can also open **AIMAX → Skills → Save prompt as skill** before sending a draft.
+Highlight the words you want to reuse in a message you already sent. Choose **Create skill** beside the highlight. AIMAX uses the selected words as instructions and the surrounding message to suggest a name and matching phrases. Review the draft and choose **Save skill**.
+
+You can also highlight part of a reply and choose **Create skill**. AIMAX uses the example and the preceding request to suggest a reusable style. For an unsent draft, open **AIMAX → Skills → Save prompt as skill**.
 
 For example, a game coach might give a useful answer in the middle of a match. Capture the short passage, then edit it so it still works in a different game.
 

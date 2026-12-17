@@ -48,7 +48,7 @@ type TextChunk = { node: Text | Element; start: number; end: number };
 
 const isText = (node: Node): node is Text => node.nodeType === 3;
 
-function readAssistantText(root: HTMLElement) {
+function readMessageText(root: HTMLElement) {
   const parts: string[] = [];
   const chunks: TextChunk[] = [];
   let length = 0;
@@ -137,12 +137,22 @@ export function captureAssistantTextSelection(
   viewport: HTMLElement,
   selection: Selection | null,
 ): { source: HTMLElement; selector: AssistantTextSelector; range: Range } | null {
+  const captured = captureTimelineTextSelection(viewport, selection);
+  if (captured?.kind !== "reply") return null;
+  const { source, selector, range } = captured;
+  return { source, selector, range };
+}
+
+/** A sent prompt is eligible for skill creation but must never become an assistant citation. */
+export function captureTimelineTextSelection(viewport: HTMLElement, selection: Selection | null) {
   if (selection === null || selection.isCollapsed || selection.rangeCount !== 1) return null;
   const range = selection.getRangeAt(0).cloneRange();
   const first = selectedTextBoundary(range, range.commonAncestorContainer, false);
   const last = selectedTextBoundary(range, range.commonAncestorContainer, true);
   if (first === null || last === null) return null;
-  const source = first.parentElement?.closest<HTMLElement>("[data-assistant-citation-source]");
+  const source = first.parentElement?.closest<HTMLElement>(
+    "[data-assistant-citation-source], [data-user-message-body]",
+  );
   if (!source || !viewport.contains(source)) return null;
 
   // Paragraph selection can end at the next block's offset 0 or a parent
@@ -156,7 +166,7 @@ export function captureAssistantTextSelection(
   else range.setEnd(last, last === range.endContainer ? range.endOffset : last.length);
   if (!isUsableRange(source, range)) return null;
 
-  const stream = readAssistantText(source);
+  const stream = readMessageText(source);
   let rawStart: number | null = null;
   let rawEnd = 0;
   for (const chunk of stream.chunks) {
@@ -168,8 +178,13 @@ export function captureAssistantTextSelection(
     rawEnd = chunk.start + end;
   }
   if (rawStart === null) return null;
+  if (source.matches("[data-user-message-body]")) {
+    const text = stream.text.slice(rawStart, rawEnd).trim();
+    if (!text) return null;
+    return { kind: "prompt" as const, source, range, text, context: stream.text.slice(0, 750) };
+  }
   const selector = createAssistantTextSelector(stream.text, rawStart, rawEnd);
-  return selector === null ? null : { source, selector, range };
+  return selector === null ? null : { kind: "reply" as const, source, selector, range };
 }
 
 /** How much of a response a reply carries: enough to recognise it, not to resend it. */
@@ -181,7 +196,7 @@ export function captureAssistantMessageOpening(
   source: HTMLElement | null,
   fallbackText: string,
 ): AssistantTextSelector | null {
-  const rendered = source ? readAssistantText(source).text : "";
+  const rendered = source ? readMessageText(source).text : "";
   const text = rendered.trim() ? rendered : fallbackText;
   const rawStart = text.length - text.trimStart().length;
   let rawEnd = Math.min(text.trimEnd().length, rawStart + RESPONSE_OPENING_LENGTH);
@@ -210,7 +225,7 @@ export function resolveAssistantCitationRange(
   selector: AssistantTextSelector,
 ): Range | null {
   if (excludedAncestor(root) !== null) return null;
-  const stream = readAssistantText(root);
+  const stream = readMessageText(root);
   const match = findAssistantCitationText(stream.text, selector);
   if (match === null) return null;
 

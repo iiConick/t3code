@@ -10,7 +10,14 @@ import { Input } from "../../ui/input";
 import { Switch } from "../../ui/switch";
 import { Textarea } from "../../ui/textarea";
 import { inferSkill } from "./ollama";
-import { draftSkill, publishSkills, recommend, type Skill } from "./skills";
+import {
+  draftSkill,
+  publishSkills,
+  recommend,
+  skillFromSelection,
+  type Skill,
+  type SkillSelection,
+} from "./skills";
 
 const Dashboard = lazy(() => import("./Dashboard"));
 const savedSkills = Schema.Array(Schema.Struct({
@@ -155,30 +162,27 @@ export function Aimax({ scope, draft, prompt, history, disabled, model, choose, 
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The imperative send path can only read skills shown for this exact draft revision.
   useLayoutEffect(() => publishSkills(draft, prompt, chosen), [draft, prompt, chosen]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Capture selections from this chat column and the thread's existing reply toolbar.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Draft selections stay in the composer. Sent messages use the timeline toolbar.
   useEffect(() => {
     const node = host.current;
     if (!node) return;
     const column = node.closest("[data-chat-column]");
     const readSelection = () => {
       const selection = view.getSelection();
-      const parent = selection?.anchorNode?.parentElement?.closest("[data-user-message-body],[data-testid=composer-editor]");
+      const parent = selection?.anchorNode?.parentElement?.closest("[data-testid=composer-editor]");
       const valid = parent && column && parent.closest("[data-chat-column]") === column &&
         parent.contains(selection?.focusNode ?? null);
       setSelected(valid ? selection?.toString().trim().slice(0, 4500) ?? "" : "");
     };
-    const reply = (event: Event) => {
-      const { text, message } = (event as CustomEvent<{ text: string; message: string }>).detail;
-      const index = history.findIndex((entry) => entry.id === message);
-      const request = index < 0 ? "" : history.slice(0, index).reverse().find((entry) => entry.role === "user")?.text ?? "";
-      const context = request.split("[AIMAX skills")[0]!.split("[Screen context")[0]!.slice(0, 750);
-      setEdit({ data: draftSkill(text, context, true), context });
+    const captureSkill = (event: Event) => {
+      const selection = (event as CustomEvent<SkillSelection>).detail;
+      setEdit(skillFromSelection(selection, history));
       setTab("skills");
     };
     view.document.addEventListener("selectionchange", readSelection);
-    node.addEventListener("aimax-skill", reply);
+    node.addEventListener("aimax-skill", captureSkill);
     return () => {
-      node.removeEventListener("aimax-skill", reply);
+      node.removeEventListener("aimax-skill", captureSkill);
       view.document.removeEventListener("selectionchange", readSelection);
     };
   }, [view, history]);
