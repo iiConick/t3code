@@ -4,13 +4,43 @@ Use Git clones on both machines for branch updates. A downloaded source ZIP is u
 
 ## Start the desktop client
 
-Install Git and [Vite+](https://viteplus.dev/guide/) as described in [Development](00_development.md). From a new parent folder on each PC, run these PowerShell commands. The clone creates a separate folder so you can keep your current checkout.
+On Windows, use a regular PowerShell window on the PC where you want to run AIMAX. Install Git if needed. If `vp help` is unrecognized, install [Vite+ for Windows](https://setup.viteplus.dev/), then close the terminal application and reopen PowerShell. Vite+ can manage Node.js and package manager versions. See [Vite+ setup](https://viteplus.dev/guide/global-cli) for options and [Development](00_development.md) for other platforms.
+
+Paste the entire block together. It checks for both commands, creates the checkout under `%LOCALAPPDATA%\AIMAX` and stops if a step fails. It also works after an interrupted dependency installation when the clone is intact.
 
 ```powershell
-git clone -c core.longpaths=true --branch aimax https://github.com/iiConick/t3code.git AIMAX
-Set-Location -LiteralPath .\AIMAX
-vp i
-vp run dev:desktop
+& {
+    $ErrorActionPreference = 'Stop'
+    Get-Command -Name git, vp -CommandType Application | Select-Object Name, Source
+    $dir = Join-Path $env:LOCALAPPDATA 'AIMAX'
+    $repo = 'https://github.com/iiConick/t3code.git'
+
+    if (-not (Test-Path -LiteralPath $dir)) {
+        git clone -c core.longpaths=true --branch aimax $repo "$dir"
+        if ($LASTEXITCODE -ne 0) { throw "Clone failed at $dir. See the Git error above." }
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $dir '.git')) -or
+        (git -C "$dir" remote get-url origin) -ne $repo -or
+        (git -C "$dir" branch --show-current) -cne 'aimax') {
+        throw "Expected an AIMAX checkout on branch aimax at $dir. Check the existing folder."
+    }
+
+    Set-Location -LiteralPath $dir
+    vp i
+    if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed. Check the output above.' }
+    vp run dev:desktop
+}
+```
+
+If Git reports `Permission denied` while creating the work tree, check the destination first. That error can occur before Git contacts GitHub. Use a folder your account can write to. The block leaves unrelated folders alone. If `vp` is still missing after setup, check the [Windows installation paths](https://viteplus.dev/guide/global-cli#vp-home). In a default installation, you can add the CLI to the current PowerShell session with `$env:Path = "$env:LOCALAPPDATA\vite-plus\bin;$env:Path"` and retry `vp help`.
+
+After a successful installation, start AIMAX in a new terminal with the following commands.
+
+```powershell
+& {
+    Set-Location -LiteralPath (Join-Path $env:LOCALAPPDATA 'AIMAX') -ErrorAction Stop
+    vp run dev:desktop
+}
 ```
 
 Choose a project and configure a provider you have access to. For the browser client run `vp run dev` and open the pairing URL printed by the runner. Keep pairing URLs private. Browser capture needs a secure context such as localhost. Desktop has the global talk and stop keys and the Git update button.
