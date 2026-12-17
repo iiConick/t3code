@@ -28,22 +28,24 @@ Paste the entire block together. It checks for both commands, creates the checko
     Set-Location -LiteralPath $dir
     vp i
     if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed. Check the output above.' }
-    vp run dev:desktop
+    vp run dev:desktop --home-dir "$env:LOCALAPPDATA\AIMAX-Data"
 }
 ```
 
 If Git reports `Permission denied` while creating the work tree, check the destination first. That error can occur before Git contacts GitHub. Use a folder your account can write to. The block leaves unrelated folders alone. If `vp` is still missing after setup, check the [Windows installation paths](https://viteplus.dev/guide/global-cli#vp-home). In a default installation, you can add the CLI to the current PowerShell session with `$env:Path = "$env:LOCALAPPDATA\vite-plus\bin;$env:Path"` and retry `vp help`.
 
-After a successful installation, start AIMAX in a new terminal with the following commands.
+If startup failed with `DevRunnerLockError` and `EPERM` while creating `.t3` under your Windows profile, run just the launch block below. The runner failed to create its data directory before taking a lock. Leave any existing locks and permissions alone.
+
+Use this block each time you start AIMAX. The separate folder `%LOCALAPPDATA%\AIMAX-Data` keeps state outside the Git checkout. Look for `AIMAX-Data` at the end of `baseDir` in the startup log. Use the same folder on subsequent launches to reopen the same local profile. Existing data in other profiles stays in place.
 
 ```powershell
 & {
     Set-Location -LiteralPath (Join-Path $env:LOCALAPPDATA 'AIMAX') -ErrorAction Stop
-    vp run dev:desktop
+    vp run dev:desktop --home-dir "$env:LOCALAPPDATA\AIMAX-Data"
 }
 ```
 
-Choose a project and configure a provider you have access to. For the browser client run `vp run dev` and open the pairing URL printed by the runner. Keep pairing URLs private. Browser capture needs a secure context such as localhost. Desktop has the global talk and stop keys and the Git update button.
+Choose a project and configure a provider you have access to. To use the Windows browser client with that profile, stop the desktop runner first. Run `vp run dev --home-dir "$env:LOCALAPPDATA\AIMAX-Data"` from the checkout and open the pairing URL printed by the runner. Keep pairing URLs private. Browser capture needs a secure context such as localhost. Desktop has the global talk and stop keys and the Git update button.
 
 Before adding local inference, try **Skills**, import one text file in **References** and check the [sample statistic](../user/aimax.md#build-a-dashboard). Those features work without an Ollama service. For image questions choose a vision-capable provider. For voice questions finish T3 microphone setup once and test its regular mic control. The T3 agent, transcription and speech services each use their own configuration.
 
