@@ -77,7 +77,7 @@ function makeFakeBrowserWindow() {
   let zoomLevel = 0;
   const webContents = {
     id: 1,
-    ipc: { handle: vi.fn() },
+    ipc: { handle: vi.fn(), on: vi.fn() },
     session: {
       setDisplayMediaRequestHandler: vi.fn(),
       setPermissionRequestHandler: vi.fn(),

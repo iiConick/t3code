@@ -1,6 +1,6 @@
 // This Windows entry runs before the desktop bundle exists. A warm start must load it
 // synchronously so Electron can register its schemes before the ready event.
-const { app, BrowserWindow, dialog, Menu } = require("electron");
+const { app, BrowserWindow, dialog, Menu, shell } = require("electron");
 const { execFileSync, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -22,22 +22,50 @@ const outputs = [
   "apps/server/dist/client/index.html",
 ];
 
-function revision() {
-  return execFileSync("git.exe", ["rev-parse", "--verify", "HEAD"], {
+function git(args) {
+  return execFileSync("git.exe", args, {
     cwd: root,
     encoding: "utf8",
     windowsHide: true,
     timeout: 10000,
     stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
+  });
 }
 
-function fingerprint(head) {
+function revision() {
+  return git(["rev-parse", "--verify", "HEAD"]).trim();
+}
+
+function needsInstall(head) {
+  try {
+    const [previous] = JSON.parse(fs.readFileSync(stamp, "utf8"));
+    if (typeof previous !== "string" || !/^[a-f0-9]{40}$/u.test(previous)) return true;
+    if (previous === head) return false;
+    const paths = git([
+      "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", previous, head, "--",
+    ]);
+    return paths.split("\0").some(
+      (file) =>
+        file === "package.json" ||
+        file.endsWith("/package.json") ||
+        file === "pnpm-lock.yaml" ||
+        file === "pnpm-workspace.yaml" ||
+        file === ".pnpmfile.cjs" ||
+        file === ".npmrc" ||
+        file.startsWith("patches/"),
+    );
+  } catch {
+    // A clean checkout or an interrupted build may not have the previous stamp or Git object.
+    return true;
+  }
+}
+
+function fingerprint(head, electronVersion = process.versions.electron) {
   const files = outputs.map((file) => {
     const stat = fs.statSync(path.join(root, file));
     return [stat.size, stat.mtimeMs];
   });
-  return JSON.stringify([head, process.versions.electron, files]);
+  return JSON.stringify([head, electronVersion, files]);
 }
 
 function current(head) {
@@ -53,24 +81,39 @@ function fail(error) {
   app.exit(1);
 }
 
-function build() {
+function runVp(fd, args, step) {
   return new Promise((resolve, reject) => {
-    const fd = fs.openSync(log, "w");
-    try {
-      const child = spawn(path.join(bin, "vp.exe"), ["run", "build:desktop"], {
-        cwd: root,
-        windowsHide: true,
-        stdio: ["ignore", fd, fd],
-      });
-      child.once("error", reject);
-      child.once("close", (code) => {
-        if (code === 0) resolve();
-        else reject(new Error("The desktop build failed. Check the log and try again.\n\n" + log));
-      });
-    } finally {
-      fs.closeSync(fd);
-    }
+    fs.writeSync(fd, "\n" + step + "\n");
+    const child = spawn(path.join(bin, "vp.exe"), args, {
+      cwd: root,
+      windowsHide: true,
+      stdio: ["ignore", fd, fd],
+    });
+    child.once("error", reject);
+    child.once("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(step + " failed. Check the log and try again."));
+    });
   });
+}
+
+async function build(head) {
+  const fd = fs.openSync(log, "w");
+  try {
+    let version = process.versions.electron;
+    if (needsInstall(head)) {
+      await runVp(fd, ["install", "--frozen-lockfile"], "Installing dependencies");
+      await runVp(fd, ["run", "--filter", "@t3tools/desktop", "ensure:electron"], "Preparing Electron");
+      const manifest = path.join(desktop, "node_modules/electron/package.json");
+      version = JSON.parse(fs.readFileSync(manifest, "utf8")).version;
+    }
+    if (head !== revision()) throw new Error("The checkout changed during setup. Retry to build the current version.");
+    await runVp(fd, ["run", "build:desktop"], "Building AIMAX");
+    if (head !== revision()) throw new Error("The checkout changed during setup. Retry to build the current version.");
+    fs.writeFileSync(stamp, fingerprint(head, version));
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 async function prepare(head) {
@@ -121,10 +164,35 @@ async function prepare(head) {
 </svg>
 <div><strong>AIMAX</strong><p>Preparing this version…</p><p>This can take a few minutes.</p></div>`));
 
-  await build();
-  if (head !== revision()) throw new Error("AIMAX changed during setup. Open it again to finish.");
-  fs.writeFileSync(stamp, fingerprint(head));
-  app.relaunch({ args: [__filename] });
+  let requested = head;
+  for (;;) {
+    try {
+      await build(requested);
+      break;
+    } catch (error) {
+      const { response } = await dialog.showMessageBox(splash, {
+        type: "error",
+        title: "AIMAX",
+        message: error.message,
+        detail: log,
+        buttons: ["Retry", "Show log", "Close"],
+        defaultId: 0,
+        cancelId: 2,
+      });
+      if (response === 0) {
+        requested = revision();
+        continue;
+      }
+      if (response === 1) shell.showItemInFolder(log);
+      app.exit(1);
+      return;
+    }
+  }
+  // Dependency updates can point the Electron package at a different runtime.
+  app.relaunch({
+    execPath: path.join(desktop, "node_modules/electron/dist/electron.exe"),
+    args: [__filename],
+  });
   app.exit(0);
 }
 

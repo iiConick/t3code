@@ -51,7 +51,7 @@ describe("AIMAX source updates", () => {
     expect(state.merges).toEqual([]);
   });
 
-  it("preserves diverged histories and untracked work appearing while the dialog is open", async () => {
+  it("preserves diverged histories and edits made during the update", async () => {
     const { state, git } = fixture();
     state.base = "c".repeat(40);
     expect((await checkFork(git, async () => true, after)).state).toBe("diverged");
@@ -62,6 +62,24 @@ describe("AIMAX source updates", () => {
     }, after);
     expect(result.state).toBe("dirty");
     expect(state.merges).toEqual([]);
+  });
+
+  it("stops before merging if work starts while fetching the update", async () => {
+    const { state, git } = fixture();
+    const result = await checkFork(git, async () => state.fetches === 0, after);
+    expect(result.state).toBe("available");
+    expect(state.fetches).toBe(1);
+    expect(state.merges).toEqual([]);
+  });
+
+  it("does not signal a restart if Git reports success without the expected HEAD", async () => {
+    const { git } = fixture();
+    const result = await checkFork(
+      async (...args) => (args[0] === "merge" ? "" : git(...args)),
+      async () => true,
+      after,
+    );
+    expect(result.state).toBe("unavailable");
   });
 
   it("checks the branch and HEAD a second time before touching files", async () => {

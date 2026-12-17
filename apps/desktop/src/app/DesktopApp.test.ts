@@ -93,11 +93,14 @@ interface StubbedDesktop {
   readonly flushRendererHistory?: Effect.Effect<void>;
   readonly tokenRequested?: Deferred.Deferred<void>;
   readonly activationStarted?: Deferred.Deferred<void>;
+  readonly forkUpdateReady?: Deferred.Deferred<void>;
+  readonly relaunch?: (reason: string) => Effect.Effect<void>;
 }
 
 const runStubbedDesktop = (stub: StubbedDesktop) =>
   Effect.gen(function* () {
     const quitting = yield* Ref.make(false);
+    const forkUpdateReady = stub.forkUpdateReady ?? (yield* Deferred.make<void>());
     const runApp = DesktopApp.program
       .pipe(
         Effect.provide(NodeCrypto.layer),
@@ -142,7 +145,7 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
         } as unknown as DesktopAppSettings.DesktopAppSettings["Service"]),
         Effect.provideService(DesktopLifecycle.DesktopLifecycle, {
           register: Effect.void,
-          relaunch: () => Effect.void,
+          relaunch: stub.relaunch ?? (() => Effect.void),
         }),
         Effect.provideService(DesktopClerk.DesktopClerk, {
           configure: () => Effect.void,
@@ -175,6 +178,7 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
         } as DesktopSnapShot.DesktopSnapShot["Service"]),
         Effect.provideService(DesktopState.DesktopState, {
           quitting,
+          forkUpdateReady,
         } as DesktopState.DesktopState["Service"]),
         Effect.provideService(DesktopWindow.DesktopWindow, {
           ensureMain: stub
@@ -282,7 +286,12 @@ it.effect.each([false])(
       const releaseHistory = yield* Deferred.make<void>();
       const tokenRequested = yield* Deferred.make<void>();
       const events: string[] = [];
+      const forkUpdateReady = yield* Deferred.make<void>();
+      const shutdown = yield* DesktopShutdown.DesktopShutdown;
       const app = yield* runStubbedDesktop({
+        forkUpdateReady,
+        relaunch: (reason) =>
+          Effect.sync(() => events.push(reason)).pipe(Effect.andThen(shutdown.request)),
         localEnvironmentEnabled: true,
         environment: {},
         fileSystem: FileSystem.layerNoop({}),
@@ -329,9 +338,9 @@ it.effect.each([false])(
       );
       assert.isAbove(events.indexOf("token"), events.indexOf("backend"));
       assert.isFalse(yield* Deferred.isDone(registrationStopped));
-      const shutdown = yield* DesktopShutdown.DesktopShutdown;
-      yield* shutdown.request;
+      yield* Deferred.succeed(forkUpdateReady, undefined);
       yield* Deferred.await(firstStopStarted);
+      assert.equal(events.filter((event) => event === "AIMAX update").length, 1);
       yield* Deferred.await(secondStopStarted);
       assert.isFalse(yield* Deferred.isDone(historyStarted));
       assert.isFalse(yield* shutdown.isComplete);

@@ -38,13 +38,9 @@ If Git reports `Permission denied` while creating the work tree, check the desti
 
 Double-click **AIMAX**. The first launch after setup or a Git update builds the app with Vite+ and shows a preparation window. This can take a few minutes. Later launches reuse the local build. The shortcut uses the same `%LOCALAPPDATA%\AIMAX-Data` folder and browser profile as the PowerShell launch below. Closing the app stops its local backend. Developer tools stay closed until you open them from the menu.
 
-To upgrade the earlier PowerShell shortcut, close AIMAX and press **Ctrl+C** in its old terminal. After updating the checkout, run this once.
+If you still see a PowerShell window at launch, follow [Upgrading an older launcher](#upgrading-an-older-launcher) after updating.
 
-```powershell
-& "$env:LOCALAPPDATA\AIMAX\scripts\Create-AIMAX-Shortcut.cmd"
-```
-
-If a build fails, check `%LOCALAPPDATA%\AIMAX-Data\desktop-build.log`. After an update that changes dependencies, run `vp i` in the checkout and reopen AIMAX.
+The launcher installs dependency changes and rebuilds automatically. If setup fails, choose **Retry** or **Show log** to locate `%LOCALAPPDATA%\AIMAX-Data\desktop-build.log`.
 
 ### Develop with live reload
 
@@ -107,9 +103,12 @@ Keep the port off the public network. A tunnel carries the text, thumbnails and 
 ## Pick up a change from either machine
 
 1. On the PC where you worked, review your changes, commit them to `aimax` and run `git push origin aimax`. Only pushed commits are visible on the other PC.
-2. On the second PC, finish running tasks, stop Watch and open **Updates → Check**. The desktop also checks periodically while the composer is mounted. Confirm that the branch and abbreviated commits are the ones you expect.
-3. Choose **Update checkout** and confirm the native dialog. The updater checks the origin, branch, HEAD, working tree and ancestry. It only fast-forwards to the reviewed commit. Quit and reopen AIMAX after the update. Run `vp i` first if dependencies changed.
-4. Run `git rev-parse HEAD` on both PCs to confirm the full IDs agree. Use the same process in reverse when developing on the other computer.
+2. On the other PC, finish active tasks and voice input and stop Watch. Select **Update** in the AIMAX composer. The button checks the current branch periodically. If it still says **Updates**, open it to check now and select **Update and restart** when a new version appears.
+3. AIMAX checks the origin, branch, HEAD, working tree and ancestry before applying the offered commit. If the offer changes, it pauses for another click. A successful update closes the local backend and restarts the desktop app. The Windows shortcut prepares the new build, including changed dependencies, and reopens your existing profile. Leave the preparation window open until the app returns.
+
+### Upgrading an older launcher
+
+If the button still says **Update checkout**, use it and confirm the dialog. Close AIMAX and double-click the desktop shortcut once to load the new updater. If the shortcut still starts a PowerShell window, close that window and double-click `%LOCALAPPDATA%\AIMAX\scripts\Create-AIMAX-Shortcut.cmd` in File Explorer to replace it.
 
 **Local changes** means you should inspect `git status` and preserve your work. **Diverged** means the histories need review. Run `git fetch origin` followed by `git log --oneline --left-right HEAD...origin/aimax`. Reconcile the commits before trying again. The updater does not push, stash, reset, force-merge or synchronize application data. An SSH clone is recognized, but the check and fetch use the canonical GitHub HTTPS URL. If access is restricted, Git needs working HTTPS credentials.
 
@@ -120,7 +119,7 @@ Packaged builds use T3's existing release updater. To build a Windows installer 
 Run these from the repository root after installation.
 
 ```powershell
-vp test run apps/web/src/components/chat/companion/companion.logic.test.ts apps/desktop/src/window/ForkUpdate.test.ts apps/desktop/src/window/RemoteRequestHeaders.test.ts apps/desktop/src/window/DesktopWindow.test.ts
+vp test run apps/web/src/components/chat/companion/companion.logic.test.ts apps/desktop/src/window/ForkUpdate.test.ts apps/desktop/src/app/DesktopApp.test.ts apps/desktop/src/window/RemoteRequestHeaders.test.ts apps/desktop/src/window/DesktopWindow.test.ts
 vp run check:changed
 ```
 

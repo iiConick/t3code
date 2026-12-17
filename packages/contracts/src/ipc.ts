@@ -1138,6 +1138,7 @@ export interface DesktopBridge {
     readonly watch: (active: boolean, voice: boolean) => Promise<boolean>;
     readonly onShortcut: (listener: (action: "talk" | "stop") => void) => () => void;
     readonly forkUpdate: (expected?: string) => Promise<ForkUpdate | null>;
+    readonly cancelForkUpdate?: () => void;
   };
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;

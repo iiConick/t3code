@@ -379,7 +379,14 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ipcRenderer.on(IpcChannels.COMPANION_SHORTCUT, wrapped);
       return () => ipcRenderer.removeListener(IpcChannels.COMPANION_SHORTCUT, wrapped);
     },
-    forkUpdate: (expected) => ipcRenderer.invoke(IpcChannels.COMPANION_UPDATE, expected),
+    cancelForkUpdate: () => ipcRenderer.send(IpcChannels.COMPANION_CANCEL_UPDATE),
+    forkUpdate: (expected) => {
+      // Background checks may discover a commit. Only a user gesture can apply it and restart.
+      if (expected !== undefined && !navigator.userActivation.isActive) {
+        return Promise.reject(new Error("Select Update in AIMAX to restart."));
+      }
+      return ipcRenderer.invoke(IpcChannels.COMPANION_UPDATE, expected);
+    },
   },
   getUpdateState: () => ipcRenderer.invoke(IpcChannels.UPDATE_GET_STATE_CHANNEL),
   setUpdateChannel: (channel, minimumVersion) =>

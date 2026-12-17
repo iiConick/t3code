@@ -1,6 +1,8 @@
 # AIMAX
 
-[Install this fork](../operations/aimax.md) and open a project. The single-model composer has an AIMAX button, Watch and References. Desktop also has Updates. Finish any pending approval or question first. AIMAX runs in the desktop and web clients.
+[Install this fork](../operations/aimax.md) and open a project. The single-model composer has an AIMAX button, Watch and References. Finish any pending approval or question first. AIMAX runs in the desktop and web clients.
+
+On desktop, finish active tasks and stop Watch, then click **Update** in the composer. AIMAX applies the new version and restarts. If you see **Updates**, click it to check for a new version. [Updating both PCs](../operations/aimax.md#pick-up-a-change-from-either-machine) covers older shortcuts and local edits.
 
 ## Get a result you liked a second time
 

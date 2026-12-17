@@ -1,9 +1,15 @@
+import type { ForkUpdate } from "@t3tools/contracts";
 import * as Electron from "electron";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- This per-window adapter executes fixed Git arguments without a shell or an inherited console.
 import { execFile } from "node:child_process";
 import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
-import { COMPANION_SHORTCUT, COMPANION_UPDATE, COMPANION_WATCH } from "../ipc/channels.ts";
+import {
+  COMPANION_CANCEL_UPDATE,
+  COMPANION_SHORTCUT,
+  COMPANION_UPDATE,
+  COMPANION_WATCH,
+} from "../ipc/channels.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
 import { checkFork } from "./ForkUpdate.ts";
 
@@ -34,6 +40,7 @@ export function connectCompanion(
   window: Electron.BrowserWindow,
   isApp: () => boolean,
   checkout: string | null,
+  restart: () => Promise<boolean>,
 ) {
   const contents = window.webContents;
   const session = contents.session;
@@ -45,6 +52,8 @@ export function connectCompanion(
   let talking = false;
   let stopping = false;
   let busy = false;
+  let applying = false;
+  let offered: ForkUpdate | undefined;
   const send = (action: "talk" | "stop") => {
     if (watching && !contents.isDestroyed() && isApp()) contents.send(COMPANION_SHORTCUT, action);
   };
@@ -54,13 +63,16 @@ export function connectCompanion(
     if (watching && !contents.isDestroyed()) holdBackgroundThrottlingOff(contents, "companion", false);
     granted = watching = talking = stopping = false;
   };
-  contents.on("did-navigate", clear);
+  contents.on("did-navigate", () => {
+    offered = undefined;
+    clear();
+  });
   contents.on("render-process-gone", clear);
   contents.once("destroyed", clear);
 
   session.setDisplayMediaRequestHandler((request, callback) => {
     const frame = request.frame;
-    if (picking || watching || !valid(frame) || !request.userGesture ||
+    if (applying || picking || watching || !valid(frame) || !request.userGesture ||
         !request.videoRequested || request.audioRequested) {
       callback(null);
       return;
@@ -101,11 +113,20 @@ export function connectCompanion(
     return stopping && (voice !== true || talking);
   });
 
+  contents.ipc.on(COMPANION_CANCEL_UPDATE, (event) => {
+    if (applying && valid(event.senderFrame)) offered = undefined;
+  });
+
   contents.ipc.handle(COMPANION_UPDATE, async (event, expected: unknown) => {
     const sender = event.senderFrame;
-    if (!valid(sender) || checkout === null || busy) return null;
-    if (expected !== undefined && typeof expected !== "string") return null;
+    if (!valid(sender) || checkout === null) return null;
+    if (busy) throw new Error("An update is already in progress.");
+    if (expected !== undefined && (typeof expected !== "string" || !window.isFocused())) {
+      throw new Error("Update requires a focused AIMAX window.");
+    }
+    const reviewed = watching || picking || granted ? undefined : offered;
     busy = true;
+    applying = expected !== undefined;
     const git = (...args: string[]) => new Promise<string>((resolve, reject) => {
       execFile("git", ["-C", checkout, ...args], {
         windowsHide: true, timeout: 60_000, maxBuffer: 1024 * 1024, encoding: "utf8",
@@ -115,21 +136,26 @@ export function connectCompanion(
       });
     });
     try {
-      return await checkFork(git, async (branch, current, target) => {
-        if (!valid(sender) || watching) return false;
-        const answer = await Electron.dialog.showMessageBox(window, {
-          type: "question",
-          message: m(msg("Update this development checkout?")),
-          detail: `iiConick/t3code · ${branch}\n${current.slice(0, 10)} → ${target.slice(0, 10)}\n\n` +
-            m(msg("Files will change immediately. Stop running tasks first. Restart the development app after updating.")),
-          buttons: [m(msg("Cancel")), m(msg("Update"))],
-          defaultId: 0,
-          cancelId: 0,
-        });
-        return answer.response === 1 && valid(sender) && !watching;
-      }, expected);
+      const update = await checkFork(
+        git,
+        async (branch, current, target) =>
+          valid(sender) &&
+          !watching &&
+          !picking &&
+          !granted &&
+          reviewed !== undefined &&
+          reviewed === offered &&
+          reviewed.branch === branch &&
+          reviewed.current === current &&
+          reviewed.target === target,
+        expected,
+      );
+      offered = update.state === "available" ? update : undefined;
+      if (update.state === "updated") await restart();
+      return update;
     } finally {
       busy = false;
+      applying = false;
     }
   });
 

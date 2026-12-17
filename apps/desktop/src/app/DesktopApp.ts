@@ -424,6 +424,13 @@ const startup = Effect.gen(function* () {
 
   yield* appIdentity.configure;
   yield* lifecycle.register;
+  const appState = yield* DesktopState.DesktopState;
+  yield* Effect.forkScoped(
+    Effect.gen(function* () {
+      yield* Deferred.await(appState.forkUpdateReady);
+      if (!(yield* Ref.get(appState.quitting))) yield* lifecycle.relaunch("AIMAX update");
+    }),
+  );
   const languageReady = yield* Deferred.make<void>();
   const lifecycleContext =
     yield* Effect.context<DesktopLifecycle.DesktopLifecycleRuntimeServices>();

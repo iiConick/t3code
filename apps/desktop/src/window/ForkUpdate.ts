@@ -1,7 +1,7 @@
 import type { ForkUpdate } from "@t3tools/contracts";
 
 type Git = (...args: string[]) => Promise<string>;
-type Confirm = (branch: string, current: string, target: string) => Promise<boolean>;
+type CanApply = (branch: string, current: string, target: string) => Promise<boolean>;
 
 const repository = "https://github.com/iiConick/t3code.git";
 const forkOrigin = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)iiConick\/t3code(?:\.git)?\/?$/iu;
@@ -9,7 +9,7 @@ const commit = /^[a-f0-9]{40}$/u;
 
 export async function checkFork(
   git: Git,
-  confirm: Confirm,
+  canApply: CanApply,
   expected?: string,
 ): Promise<ForkUpdate> {
   let branch = "";
@@ -37,7 +37,7 @@ export async function checkFork(
     if (current === target) return result("current");
     if (!(await clean())) return result("dirty");
     if (expected !== target) return result("available");
-    if (!(await confirm(branch, current, target))) return result("available");
+    if (!(await canApply(branch, current, target))) return result("available");
 
     await git("fetch", "--no-write-fetch-head", "--no-tags", "--no-recurse-submodules", repository, target);
     if ((await git("merge-base", current, target)) !== current) return result("diverged");
@@ -45,8 +45,13 @@ export async function checkFork(
       return result("unavailable");
     }
     if (!(await clean())) return result("dirty");
+    // The window or screen share can change while Git is downloading the pinned commit.
+    if (!(await canApply(branch, current, target))) return result("available");
     await git("merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", target);
-    return result((await head()) === target ? "updated" : "unavailable");
+    if ((await head()) !== target || (await localBranch()) !== branch || !(await sameCheckout())) {
+      return result("unavailable");
+    }
+    return result("updated");
   } catch {
     return result("unavailable");
   }

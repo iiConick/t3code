@@ -1,5 +1,6 @@
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -956,6 +957,7 @@ export const make = Effect.gen(function* () {
         applicationUrl,
       }),
       environment.isPackaged ? null : environment.appRoot,
+      () => runPromise(Deferred.succeed(desktopState.forkUpdateReady, undefined)),
     );
     window.webContents.on("did-navigate", closeThreadPopouts);
     const altMenuTap =
