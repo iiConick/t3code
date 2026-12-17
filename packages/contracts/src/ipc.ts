@@ -1126,7 +1126,19 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+export interface ForkUpdate {
+  readonly state: "current" | "available" | "updated" | "dirty" | "diverged" | "unavailable";
+  readonly branch: string;
+  readonly current: string;
+  readonly target: string;
+}
+
 export interface DesktopBridge {
+  readonly companion?: {
+    readonly watch: (active: boolean, voice: boolean) => Promise<boolean>;
+    readonly onShortcut: (listener: (action: "talk" | "stop") => void) => () => void;
+    readonly forkUpdate: (expected?: string) => Promise<ForkUpdate | null>;
+  };
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
   chooseCustomFrontend?: () => Promise<void>;

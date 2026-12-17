@@ -1,3 +1,6 @@
+export const COMPANION_WATCH = "desktop:companion-watch";
+export const COMPANION_SHORTCUT = "desktop:companion-shortcut";
+export const COMPANION_UPDATE = "desktop:companion-update";
 export const PICK_FOLDER_CHANNEL = "desktop:pick-folder";
 export const TO_LOCAL_BACKEND_PATH_CHANNEL = "desktop:to-local-backend-path";
 export const SET_NOTIFICATION_BADGE_CHANNEL = "desktop:set-notification-badge";

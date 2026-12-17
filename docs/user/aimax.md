@@ -1,0 +1,66 @@
+# AIMAX
+
+[Install this fork](../operations/aimax.md) and open a project. The single-model composer has an AIMAX button, Watch and References. Desktop also has Updates. Finish any pending approval or question first. AIMAX runs in the desktop and web clients.
+
+## Get a result you liked a second time
+
+Highlight part of a reply and choose **Create skill**. AIMAX looks at the selected example and the preceding request to suggest a name, matching phrases and a reusable style. Highlighting your own text keeps the selected directions. You can also open **AIMAX → Skills → Save prompt as skill** before sending a draft.
+
+For example, a game coach might give a useful answer in the middle of a match. Capture the short passage, then edit it so it still works in a different game.
+
+| Field | Example |
+| --- | --- |
+| Skill name | Quick game coach |
+| Matching phrases | game strategy, game coaching, gameplay, strategy, match |
+| Instructions | Start with the next move in eight words or less. Explain the most important on-screen cue in one sentence. If the cue is unclear, ask one short question. |
+
+The first suggestion works offline. **Refine with Ollama** sends the proposed instructions and nearby request to your configured local model for a rewrite. Check that you have removed one-off facts, names, secrets and commands you would not want repeated. Save the skill.
+
+Type “What game strategy should I use here?” Select the suggestion to see the matching words and the instructions. Choose **Use once** to attach it. A check mark means the skill is active. Use the × to exclude it from the current draft. You can also apply a skill manually from the library.
+
+**Auto-boost** is off for each new skill. Enable it to attach that skill when at least two different trigger words match or a multiword trigger matches. Up to three skills can accompany a request. Slash commands skip them. The provider receives the actual instructions as part of your message. To change a preference, edit or delete it under **Skills**.
+
+## Ask about a game while playing
+
+1. Start in an ordinary chat with a model that accepts images. Choose **Watch → Choose a window** and select just the game if possible. Check the preview. If an exclusive full-screen game appears black, try a windowed mode.
+2. Type a question or use the T3 microphone. For example, ask “What changed just before the last hit, and what should I try next?” On send, AIMAX combines up to four timestamped frames from the previous 30 seconds into one image. One attachment slot must be free. A stale image blocks sending until a fresh sample arrives or you pause.
+3. For running observations, turn on **Analyze every 8s with Ollama**. The most recent observation appears under the preview. When inference runs slowly, AIMAX waits before starting another job. Up to twelve observations travel with a question. Captured text and inferred events can be wrong.
+4. Choose **Notes only** for a text model after the first observation arrives. **Private** keeps screen data out of your messages. Local analysis can continue in Private mode until you stop Ollama or pause.
+5. On desktop, set up dictation first. With an empty draft, select **Enable talk key**. Press **Ctrl+Shift+F9** to start dictation and again to submit the transcript. Enable Read Aloud in T3 settings and **Read replies** in Watch for spoken answers. If a key is occupied, use the in-app controls. On macOS use Command instead of Ctrl.
+6. **Pause** clears buffered frames and observations. **Stop** or **Ctrl+Shift+F10** releases capture. Switching away from the active composer can stop the session. Verify the preview before relying on a new session.
+
+Game audio is excluded. The microphone and reply audio use your T3 speech settings. The local rolling buffer is held in memory. The chosen AI receives sampled context with your messages. Sent images, notes and applied instructions can remain in chat history after sharing stops. Treat visible content like any other information you send to your provider.
+
+## Bring up references while you type
+
+Choose **References → Add files** or **Add folder**. Try a PDF with a distinctive figure and a Markdown file containing the word “Attribution”. Type “attribuiton”. Choose the spelling suggestion to replace just the last word, or open a source card to preview the matching passage. Select **Insert quote**, **Insert text** or **Attach image** as appropriate. Text quotes include the filename and page or starting line. Images are resized JPEGs.
+
+Keyword search, prefixes and small spelling corrections work without a model. **Index with Ollama** adds semantic vectors and can caption images and scanned pages. While enabled, semantic search sends the end of your draft to the local endpoint as you type. Select **Use keywords only** to stop those requests. A failed embedding request leaves keyword results available.
+
+The index holds a working set of documents. Import a focused folder. Text files over 1 MiB, unsupported files and some hidden or sensitive paths are skipped. A project can hold up to 2,048 passages and 120 page or image previews. Reimport a path to replace its indexed copy after an edit. **Clear index** removes local indexed copies for this project. It leaves originals and existing chats intact.
+
+## Build a dashboard
+
+In **AIMAX → Dashboard**, add and arrange widgets with the pencil menu. **Refresh** loads the board on request. Open a headline at its source or use the message icon to insert a dated reading into the draft. Review external content before sending it. Use **Connect AI** when your environment permits adding providers, or choose the current model to switch among configured T3 providers.
+
+| Widget | What to supply |
+| --- | --- |
+| Hacker News | A search topic such as “robotics” |
+| RSS or Atom | A browser-readable public HTTPS feed |
+| Stocks and ETFs | Up to eight Alpha Vantage symbols and a key for the open dashboard. Each symbol costs one API request. Quotes can be delayed or end-of-day. |
+| Crypto | Up to eight Coinbase symbols for USD spot readings |
+| Web statistic | An authorized HTTPS page, CSS selector and calculation |
+
+For a quick statistic, use `https://example.org/` as a demonstration source, `.score` as the selector and **Average** as the calculation. Save it. Open **Paste HTML** and enter this sample.
+
+```html
+<span class="score">12</span><span class="score">18</span>
+```
+
+**Calculate** should show **15**. Change 18 to 24 and calculate again. The new result is **18** with a change of **+3**. The chart tracks the latest 60 measurements in sample order. Changing the source, calculation or selector starts a new history.
+
+Count uses the number of matching elements. The other calculations use the first number in each matched element, with decimal points and optional comma thousands separators. Inspect the selector for hidden or duplicated values. The reader does not run page scripts, pass login cookies or follow redirects. Use permitted saved HTML when a site blocks browser access. Do not put credentials in source URLs.
+
+## What follows you between computers
+
+The [two-computer setup](../operations/aimax.md) keeps the application code aligned through the fork. Skills, widgets, sample history and reference indexes stay in the current client profile and project. Choosing a remote T3 environment does not move them. Keep copies of the original documents. The stock API key is kept in memory while the dashboard is open and sent to the quote service when requested.

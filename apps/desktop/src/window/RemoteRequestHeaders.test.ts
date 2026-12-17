@@ -55,6 +55,17 @@ describe("RemoteRequestHeaders", () => {
     });
   });
 
+  it("leaves origin validation to the loopback Ollama service on AIMAX requests", () => {
+    for (const endpoint of ["chat", "embed"]) {
+      assert.isUndefined(stripDesktopOriginHeaders(packagedPolicy, {
+        url: `http://127.0.0.1:11434/api/${endpoint}`,
+        webContentsId: 42,
+        frame: { parent: null },
+        requestHeaders: { Origin: "t3code://app" },
+      }));
+    }
+  });
+
   it("preserves headers for Clerk frontend API requests", () => {
     for (const url of ["https://clerk.t3.codes/v1/client", "https://CLERK.T3.CODES./v1/client"]) {
       const headers = stripDesktopOriginHeaders(packagedPolicy, {

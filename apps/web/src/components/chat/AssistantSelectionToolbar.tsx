@@ -6,7 +6,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { MessagesSquareIcon, QuoteIcon, Volume2Icon } from "lucide-react";
+import { HighlighterIcon, MessagesSquareIcon, QuoteIcon, Volume2Icon } from "lucide-react";
 import { use, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
@@ -244,6 +244,7 @@ export function AssistantSelectionToolbar({
     view.getSelection()?.removeAllRanges();
     dismiss();
   };
+  const aimax = selection.sourceAnchor.source.closest("[data-chat-column]")?.querySelector("[data-aimax]");
   const { messageId } = selection.citation;
   const readable = readFromHere?.canRead(messageId) === true;
   const read = () => {
@@ -285,6 +286,18 @@ export function AssistantSelectionToolbar({
             : gt({ context: "verb, button that quotes the selected text" })`Cite`}
         </Button>
       ) : null}
+      {onCite && aimax && (
+        <Button type="button" size="sm" variant="ghost"
+          onClick={() => {
+            aimax.dispatchEvent(new CustomEvent("aimax-skill", {
+              detail: { text: selection.citation.text, message: selection.citation.messageId },
+            }));
+            view.getSelection()?.removeAllRanges();
+            dismiss();
+          }}>
+          <HighlighterIcon />{gt`Create skill`}
+        </Button>
+      )}
       {onAskInSideChat ? (
         <Button type="button" size="sm" variant="ghost" disabled={tooLong} onClick={askInSideChat}>
           <MessagesSquareIcon aria-hidden="true" />

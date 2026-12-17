@@ -77,6 +77,15 @@ function shouldPreserveOriginHeader(policy: MainWindowRequestHeaderPolicy, url: 
   ) {
     return true;
   }
+  // Let Ollama enforce its configured desktop origin allowlist in packaged builds too.
+  if (
+    url.protocol === "http:" &&
+    hostname === "127.0.0.1" &&
+    url.port === "11434" &&
+    (url.pathname === "/api/chat" || url.pathname === "/api/embed")
+  ) {
+    return true;
+  }
   if (!policy.isDevelopment) return false;
   if (policy.devServerOrigin !== undefined && toHttpOrigin(url) === policy.devServerOrigin) {
     return true;

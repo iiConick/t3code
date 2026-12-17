@@ -1,4 +1,6 @@
 import * as Equal from "effect/Equal";
+import { skillContext } from "./companion/skills";
+import { screenForTurn } from "./companion/live";
 import { type M, useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -1040,9 +1042,34 @@ export function useComposerSend(input: ComposerSendInput) {
       environmentContexts: composerEnvironmentContexts,
       replyTo,
     });
+    // Capture belongs only to this explicit turn. Keep the original draft intact for retry.
+    const includeCompanion =
+      isCurrentRouteThread() &&
+      !detachedOverride &&
+      !directAnnotation &&
+      !activePendingUserInput &&
+      pendingApprovalsRef.current.length === 0 &&
+      sendCtx.shownPendingApprovalIds.length === 0 &&
+      multipleModelSelections === null &&
+      !promptAtSend.trimStart().startsWith("/");
+    const skills = includeCompanion ? skillContext(routeThreadKey, promptAtSend) : "";
+    const screen = includeCompanion
+      ? screenForTurn(routeThreadKey, sendSnapshot.attachments.length)
+      : null;
+    if (screen === "full" || screen === "pending") {
+      setThreadError(
+        threadIdForSend,
+        screen === "full"
+          ? m(msg("Free one attachment slot for the screen or pause sharing."))
+          : m(msg("Waiting for fresh screen context. Try again or pause sharing.")),
+      );
+      return;
+    }
+    const composerAttachmentsSnapshot = screen?.image
+      ? [...sendSnapshot.attachments, screen.image]
+      : sendSnapshot.attachments;
     const {
       files: composerFilesSnapshot,
-      attachments: composerAttachmentsSnapshot,
       terminalContexts: composerTerminalContextsSnapshot,
       previewAnnotations: composerPreviewAnnotationsSnapshot,
       reviewComments: composerReviewCommentsSnapshot,
@@ -1191,7 +1218,9 @@ export function useComposerSend(input: ComposerSendInput) {
       model: ctxSelectedModel,
       models: ctxSelectedProviderModels,
       effort: ctxSelectedPromptEffort,
-      text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+      text: [messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT, skills, screen?.text]
+        .filter(Boolean)
+        .join("\n\n"),
     });
     if (
       isCurrentRouteThread() &&
@@ -1839,7 +1868,7 @@ export function useComposerSend(input: ComposerSendInput) {
         }
         const failedFiles = new Map<string, File>();
         const standaloneReferences: string[] = [];
-        for (const attachment of composerAttachmentsSnapshot) {
+        for (const attachment of sendSnapshot.attachments) {
           const record = copyableAttachmentContextRecord(
             attachment,
             readAttachmentUpload(attachment.id),

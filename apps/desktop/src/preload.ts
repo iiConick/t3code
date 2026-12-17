@@ -370,6 +370,17 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ipcRenderer.removeListener(IpcChannels.WINDOW_FULLSCREEN_STATE_CHANNEL, wrappedListener);
     };
   },
+  companion: {
+    watch: (active, voice) => ipcRenderer.invoke(IpcChannels.COMPANION_WATCH, active, voice),
+    onShortcut: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, action: unknown) => {
+        if (action === "talk" || action === "stop") listener(action);
+      };
+      ipcRenderer.on(IpcChannels.COMPANION_SHORTCUT, wrapped);
+      return () => ipcRenderer.removeListener(IpcChannels.COMPANION_SHORTCUT, wrapped);
+    },
+    forkUpdate: (expected) => ipcRenderer.invoke(IpcChannels.COMPANION_UPDATE, expected),
+  },
   getUpdateState: () => ipcRenderer.invoke(IpcChannels.UPDATE_GET_STATE_CHANNEL),
   setUpdateChannel: (channel, minimumVersion) =>
     ipcRenderer.invoke(IpcChannels.UPDATE_SET_CHANNEL_CHANNEL, { channel, minimumVersion }),

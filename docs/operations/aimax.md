@@ -1,0 +1,79 @@
+# Run AIMAX on two PCs
+
+Use Git clones on both machines for branch updates. A downloaded source ZIP is useful for inspection but lacks the Git history the updater needs. The existing T3 desktop download runs the upstream product. These steps run this fork in its separate development profile.
+
+## Start the desktop client
+
+Install Git and [Vite+](https://viteplus.dev/guide/) as described in [Development](00_development.md). From a new parent folder on each PC, run these PowerShell commands. The clone creates a separate folder so you can keep your current checkout.
+
+```powershell
+git clone -c core.longpaths=true --branch aimax https://github.com/iiConick/t3code.git AIMAX
+Set-Location -LiteralPath .\AIMAX
+vp i
+vp run dev:desktop
+```
+
+Choose a project and configure a provider you have access to. For the browser client run `vp run dev` and open the pairing URL printed by the runner. Keep pairing URLs private. Browser capture needs a secure context such as localhost. Desktop has the global talk and stop keys and the Git update button.
+
+Before adding local inference, try **Skills**, import one text file in **References** and check the [sample statistic](../user/aimax.md#build-a-dashboard). Those features work without an Ollama service. For image questions choose a vision-capable provider. For voice questions finish T3 microphone setup once and test its regular mic control. The T3 agent, transcription and speech services each use their own configuration.
+
+## Run local models on the RTX 4060 laptop
+
+Install [Ollama](https://ollama.com/download) on the laptop. Leave the service bound to loopback. Pull the embedding model first. The vision model enables game analysis, figure descriptions and AI-assisted skill drafts.
+
+```powershell
+ollama pull all-minilm
+ollama pull qwen3-vl:2b
+ollama list
+```
+
+If browser requests fail with an origin error, allow the exact trusted client origins via `OLLAMA_ORIGINS` on the machine running Ollama. A development desktop can use `t3code-dev://app` and a packaged client can use `t3code://app`. For a Vite page add its actual local origin including the port. Do not add a pairing path, token or wildcard. For a foreground test in PowerShell, quit any existing Ollama tray service first, then run the following in its own terminal. Adjust the list to the origins you use.
+
+```powershell
+$env:OLLAMA_ORIGINS = "t3code-dev://app,t3code://app"
+ollama serve
+```
+
+From a second terminal on the laptop check the embedding size.
+
+```powershell
+$body = @{ model = "all-minilm"; input = @("AIMAX test") } | ConvertTo-Json
+$result = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:11434/api/embed" -ContentType "application/json" -Body $body
+$result.embeddings[0].Count
+```
+
+Expect **384** values. In the app choose **References → Index with Ollama**. Try **Refine with Ollama** on a harmless example. While a request runs, check `ollama ps` on the laptop to see the actual processor allocation. Hardware, model load time and free memory determine latency. If game analysis struggles while indexing, finish the import first or use frames without analysis.
+
+## Use the laptop from the GTX 1070 PC
+
+AIMAX connects to `127.0.0.1:11434` on the machine running the client. To use the laptop from the other PC, use an existing trusted SSH connection to the laptop. The SSH server must be in an environment that can reach the laptop's Ollama process at its loopback address. Keep the desktop's port 11434 free. Substitute your laptop login and host for `user@laptop`, verify the SSH host key, and leave the terminal open.
+
+```powershell
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:11434:127.0.0.1:11434 user@laptop
+```
+
+Run the same embedding check on the desktop. Use **Index with Ollama** there on the documents you choose. The laptop handles model calls. Each client stores its own index. Closing the tunnel stops remote inference. Keyword search remains available. If you run Ollama directly on the desktop, omit the tunnel.
+
+Keep the port off the public network. A tunnel carries the text, thumbnails and screen samples you send to local inference to the other computer. Only forward to a machine you trust. Ask a separate provider a question and that provider also gets the context selected for that turn.
+
+## Pick up a change from either machine
+
+1. On the PC where you worked, review your changes, commit them to `aimax` and run `git push origin aimax`. Only pushed commits are visible on the other PC.
+2. On the second PC, finish running tasks, stop Watch and open **Updates → Check**. The desktop also checks periodically while the composer is mounted. Confirm that the branch and abbreviated commits are the ones you expect.
+3. Choose **Update checkout** and confirm the native dialog. The updater checks the origin, branch, HEAD, working tree and ancestry. It only fast-forwards to the reviewed commit. The dev server may reload as files change. Restart it after the update. Run `vp i` first if dependencies changed.
+4. Run `git rev-parse HEAD` on both PCs to confirm the full IDs agree. Use the same process in reverse when developing on the other computer.
+
+**Local changes** means you should inspect `git status` and preserve your work. **Diverged** means the histories need review. Run `git fetch origin` followed by `git log --oneline --left-right HEAD...origin/aimax`. Reconcile the commits before trying again. The updater does not push, stash, reset, force-merge or synchronize application data. An SSH clone is recognized, but the check and fetch use the canonical GitHub HTTPS URL. If access is restricted, Git needs working HTTPS credentials.
+
+Packaged builds use T3's existing release updater. To build a Windows installer for a separately maintained fork release, set `T3CODE_DESKTOP_UPDATE_REPOSITORY` to `iiConick/t3code` before `vp run dist:desktop:win:x64`. The release feed needs compatible versioned artifacts and updater metadata. A Git push alone does not publish an installer. See the [branding policy](../../TRADEMARK.md) before distributing a build.
+
+## Validate a checkout
+
+Run these from the repository root after installation.
+
+```powershell
+vp test run apps/web/src/components/chat/companion/companion.logic.test.ts apps/desktop/src/window/ForkUpdate.test.ts apps/desktop/src/window/RemoteRequestHeaders.test.ts apps/desktop/src/window/DesktopWindow.test.ts
+vp run check:changed
+```
+
+For a live check, select a non-sensitive changing window. Ask what changed, verify that the image is labelled by time, then pause and send a second message without screen context. Resume and try a spoken turn, then stop and verify the capture indicator clears. Check that a saved skill stays in its project, that declining a suggestion leaves the message unchanged and that a copied dashboard reading includes its source and time. Repeat on the other PC after a clean fast-forward.

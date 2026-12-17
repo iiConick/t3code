@@ -1,3 +1,13 @@
+# AIMAX
+
+A personal desktop and web workspace built on this T3 Code fork. Turn a passage into an editable skill, find a figure as you type, ask a question about the last few seconds of a game or add a statistic from your dashboard to a prompt.
+
+**[Set up AIMAX on Windows and connect a second machine](docs/operations/aimax.md)** · **[Use Watch, References, Skills and Dashboard](docs/user/aimax.md)**
+
+This branch runs from source. The downloads below belong to the upstream project and do not include AIMAX.
+
+---
+
 <p align="center">
   <a href="https://t3.codes">
     <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />

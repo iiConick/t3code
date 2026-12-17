@@ -58,6 +58,7 @@ import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
+import { connectCompanion } from "./Companion.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
 
 const WINDOWS_TITLEBAR_HEIGHT = 40;
@@ -948,6 +949,14 @@ export const make = Effect.gen(function* () {
       for (const popout of threadPopouts.values()) popout.destroy();
     };
     // A committed load replaces the page. A link that `will-navigate` cancels does not.
+    const detachCompanion = connectCompanion(
+      window,
+      () => isSameOriginRendererNavigation({
+        navigationUrl: window.webContents.getURL(),
+        applicationUrl,
+      }),
+      environment.isPackaged ? null : environment.appRoot,
+    );
     window.webContents.on("did-navigate", closeThreadPopouts);
     const altMenuTap =
       environment.platform === "darwin"
@@ -1229,6 +1238,7 @@ export const make = Effect.gen(function* () {
       clearBoundsPersist();
       if (remoteRequestHeaderOwner === window) {
         remoteRequestHeaderOwner = null;
+        detachCompanion();
         detachRemoteRequestHeaders();
       }
       void runPromise(electronWindow.clearMain(Option.some(window)));

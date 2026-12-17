@@ -1,6 +1,10 @@
 import { copySnapshot } from "./copySnapshot";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { recordingFile } from "../files/voiceWaveform";
+import { Aimax } from "./companion/Aimax";
+import { ReferenceShelf } from "./companion/ReferenceShelf";
+import { Updates } from "./companion/Updates";
+import { Watch } from "./companion/Watch";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
@@ -480,6 +484,7 @@ export interface ChatComposerProps {
   activeThreadId: ThreadId | null;
   activeThread: Thread | undefined;
   activeThreadRuns: ReadonlyArray<OrchestrationV2Run>;
+  aimaxHistory?: ReadonlyArray<{ id: string; role: string; text: string; streaming?: boolean | undefined }>;
   readPromptHistory: () => ComposerPromptHistory;
   forceExpandedOnMobile: boolean;
   projectSelectionRequired: boolean;
@@ -4496,6 +4501,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : shortcutLabelForCommand(keybindings, "thread.stop", {
         context: { composerEmpty: true, turnRunning: true },
       });
+  const aimaxKey = scopedThreadKey(routeThreadRef);
+  const aimaxHistory = props.aimaxHistory ?? [];
+  const lastReply = aimaxHistory.findLast((entry) => entry.role === "assistant" && !entry.streaming);
+  const aimaxScope = JSON.stringify([environmentId, activeProjectId ?? aimaxKey]);
+  const aimaxBusy = submissionBlocked || isSendBusy || phase === "running" || phase === "connecting";
+  const submitVoiceQuestion = useStableCallback(() => {
+    if (
+      !aimaxBusy && !pendingApprovals.length && !pendingUserInputs.length &&
+      !isEditingQueuedMessage && promptRef.current.trim()
+    ) submitComposerStable(undefined, undefined, undefined, { afterDictation: true });
+  });
+  const attachReferenceFiles = useStableCallback(addComposerAttachmentsAndFocus);
   const composerForm = (
     <form
       ref={composerFormRef}
@@ -4921,6 +4938,44 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 ) : null}
               </div>
             </div>
+
+            {canOperateThread && !hiddenThread && !backgroundThread && !isComposerCollapsedMobile &&
+              !isEditingQueuedMessage && !projectSelectionRequired && !pendingApprovals.length &&
+              !pendingUserInputs.length && multipleModelSelections === null && (
+              <div
+                key={JSON.stringify([aimaxScope, aimaxKey])}
+                className="mx-2 mb-1 grid max-h-[42vh] grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-0.5 overflow-y-auto"
+              >
+                <Aimax
+                  scope={aimaxScope}
+                  draft={aimaxKey}
+                  prompt={prompt}
+                  history={aimaxHistory}
+                  disabled={!canInsertComposerText}
+                  model={selectedModel}
+                  choose={openModelPickerStable}
+                  connect={canAddProvider ? openAddProvider : undefined}
+                  insert={insertComposerTextAtEndStable}
+                />
+                <Watch
+                  draft={aimaxKey}
+                  speech={speechInput}
+                  empty={!hasMessageToSend}
+                  busy={aimaxBusy}
+                  reply={lastReply ?? null}
+                  submit={submitVoiceQuestion}
+                />
+                <ReferenceShelf
+                  scope={aimaxScope}
+                  prompt={prompt}
+                  blocked={composerSuggestionsVisible || !canInsertComposerText}
+                  addText={insertComposerTextAtEndStable}
+                  addFiles={attachReferenceFiles}
+                  replace={applyPromptReplacementStable}
+                />
+                <Updates busy={aimaxBusy || voiceInputActive} />
+              </div>
+            )}
 
             <ComposerPromptLengthValidation
               message={providerInputSubmissionError?.message ?? composerSubmissionError}
