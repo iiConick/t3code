@@ -28,15 +28,29 @@ Paste the entire block together. It checks for both commands, creates the checko
     Set-Location -LiteralPath $dir
     vp i
     if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed. Check the output above.' }
-    vp run dev:desktop --home-dir "$env:LOCALAPPDATA\AIMAX-Data"
+    & "$dir\scripts\Create-AIMAX-Shortcut.cmd"
 }
 ```
 
 If Git reports `Permission denied` while creating the work tree, check the destination first. That error can occur before Git contacts GitHub. Use a folder your account can write to. The block leaves unrelated folders alone. If `vp` is still missing after setup, check the [Windows installation paths](https://viteplus.dev/guide/global-cli#vp-home). In a default installation, you can add the CLI to the current PowerShell session with `$env:Path = "$env:LOCALAPPDATA\vite-plus\bin;$env:Path"` and retry `vp help`.
 
+### Launch from the desktop
+
+Double-click **AIMAX**. The first launch after setup or a Git update builds the app with Vite+ and shows a preparation window. This can take a few minutes. Later launches reuse the local build. The shortcut uses the same `%LOCALAPPDATA%\AIMAX-Data` folder and browser profile as the PowerShell launch below. Closing the app stops its local backend. Developer tools stay closed until you open them from the menu.
+
+To upgrade the earlier PowerShell shortcut, close AIMAX and press **Ctrl+C** in its old terminal. After updating the checkout, run this once.
+
+```powershell
+& "$env:LOCALAPPDATA\AIMAX\scripts\Create-AIMAX-Shortcut.cmd"
+```
+
+If a build fails, check `%LOCALAPPDATA%\AIMAX-Data\desktop-build.log`. After an update that changes dependencies, run `vp i` in the checkout and reopen AIMAX.
+
+### Develop with live reload
+
 If startup failed with `DevRunnerLockError` and `EPERM` while creating `.t3` under your Windows profile, run just the launch block below. The runner failed to create its data directory before taking a lock. Leave any existing locks and permissions alone.
 
-Use this block to start AIMAX from PowerShell. The separate folder `%LOCALAPPDATA%\AIMAX-Data` keeps state outside the Git checkout. Look for `AIMAX-Data` at the end of `baseDir` in the startup log. Use the same folder on subsequent launches to reopen the same local profile. Existing data in other profiles stays in place.
+For live changes while editing source files, close the desktop app and use this block from PowerShell. The separate folder `%LOCALAPPDATA%\AIMAX-Data` keeps state outside the Git checkout. Look for `AIMAX-Data` at the end of `baseDir` in the startup log. Use the same folder on subsequent launches to reopen the same local profile. Existing data in other profiles stays in place.
 
 ```powershell
 & {
@@ -45,13 +59,7 @@ Use this block to start AIMAX from PowerShell. The separate folder `%LOCALAPPDAT
 }
 ```
 
-For a Windows desktop shortcut, run the following command once after installing AIMAX and Vite+ in the default locations.
-
-```powershell
-& "$env:LOCALAPPDATA\AIMAX\scripts\Create-AIMAX-Shortcut.cmd"
-```
-
-Double-click **AIMAX** on your desktop to open the same profile. Keep the minimized terminal open while using AIMAX. To stop the development server before another launch, restore that terminal and press **Ctrl+C**. The shortcut uses the code in your current checkout, so it keeps working after updates.
+Stop the development server with **Ctrl+C** before returning to the shortcut. Switching between the two can require a fresh build.
 
 Choose a project and configure a provider you have access to. To use the Windows browser client with that profile, stop the desktop runner first. Run `vp run dev --home-dir "$env:LOCALAPPDATA\AIMAX-Data"` from the checkout and open the pairing URL printed by the runner. Keep pairing URLs private. Browser capture needs a secure context such as localhost. Desktop has the global talk and stop keys and the Git update button.
 
@@ -100,7 +108,7 @@ Keep the port off the public network. A tunnel carries the text, thumbnails and 
 
 1. On the PC where you worked, review your changes, commit them to `aimax` and run `git push origin aimax`. Only pushed commits are visible on the other PC.
 2. On the second PC, finish running tasks, stop Watch and open **Updates → Check**. The desktop also checks periodically while the composer is mounted. Confirm that the branch and abbreviated commits are the ones you expect.
-3. Choose **Update checkout** and confirm the native dialog. The updater checks the origin, branch, HEAD, working tree and ancestry. It only fast-forwards to the reviewed commit. The dev server may reload as files change. Restart it after the update. Run `vp i` first if dependencies changed.
+3. Choose **Update checkout** and confirm the native dialog. The updater checks the origin, branch, HEAD, working tree and ancestry. It only fast-forwards to the reviewed commit. Quit and reopen AIMAX after the update. Run `vp i` first if dependencies changed.
 4. Run `git rev-parse HEAD` on both PCs to confirm the full IDs agree. Use the same process in reverse when developing on the other computer.
 
 **Local changes** means you should inspect `git status` and preserve your work. **Diverged** means the histories need review. Run `git fetch origin` followed by `git log --oneline --left-right HEAD...origin/aimax`. Reconcile the commits before trying again. The updater does not push, stash, reset, force-merge or synchronize application data. An SSH clone is recognized, but the check and fetch use the canonical GitHub HTTPS URL. If access is restricted, Git needs working HTTPS credentials.

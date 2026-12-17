@@ -1,43 +1,43 @@
 @echo off
 setlocal DisableDelayedExpansion
-title AIMAX - Create desktop shortcut
+title AIMAX - Set up desktop shortcut
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command ^
   "$ErrorActionPreference = 'Stop';" ^
   "$repo = Join-Path $env:LOCALAPPDATA 'AIMAX';" ^
   "$bin = Join-Path $env:LOCALAPPDATA 'vite-plus\bin';" ^
   "$desktop = [Environment]::GetFolderPath('DesktopDirectory');" ^
+  "$entry = Join-Path $repo 'apps\desktop\scripts\aimax-windows.cjs';" ^
+  "$target = Join-Path $repo 'apps\desktop\node_modules\electron\dist\electron.exe';" ^
   "if (-not $desktop -or -not (Test-Path -LiteralPath $desktop -PathType Container)) { throw 'Windows could not locate your Desktop folder.' };" ^
-  "if (-not (Test-Path -LiteralPath (Join-Path $repo 'scripts\dev-runner.ts') -PathType Leaf)) { throw ('AIMAX was not found in ' + $repo) };" ^
+  "if (-not (Test-Path -LiteralPath $entry -PathType Leaf)) { throw ('Update the AIMAX checkout in ' + $repo) };" ^
   "if (-not (Test-Path -LiteralPath (Join-Path $bin 'vp.exe') -PathType Leaf)) { throw ('Vite+ was not found in ' + $bin) };" ^
   "$path = Join-Path $desktop 'AIMAX.lnk';" ^
+  "$arguments = '{0}{1}{0}' -f [char]34, $entry;" ^
   "$shell = New-Object -ComObject WScript.Shell;" ^
-  "$ps = Join-Path $PSHOME 'powershell.exe';" ^
-  "$launch = '$p = $env:LOCALAPPDATA; $bin = $p + ''\vite-plus\bin''; $env:Path = $bin + '';'' + $env:Path; ';" ^
-  "$launch += '& ($bin + ''\vp.exe'') run dev:desktop --home-dir ($p + ''\AIMAX-Data''); ';" ^
-  "$launch += 'if ($LASTEXITCODE) { Read-Host ''Press Enter to close'' }';" ^
-  "$arguments = '-NoLogo -NoProfile -Command ' + [char]34 + $launch + [char]34;" ^
   "$link = $shell.CreateShortcut($path);" ^
   "if (Test-Path -LiteralPath $path) {" ^
-  "  if ($link.TargetPath -ne $ps -or $link.WorkingDirectory -ne $repo -or $link.Arguments -cne $arguments) {" ^
-  "    throw ('A different shortcut already exists. Rename it first to keep both. ' + $path)" ^
-  "  }" ^
+  "  $old = $link.TargetPath -eq (Join-Path $PSHOME 'powershell.exe') -and $link.Description -ceq 'Open AIMAX Desktop' -and $link.Arguments.Contains('run dev:desktop --home-dir') -and $link.Arguments.Contains('AIMAX-Data');" ^
+  "  $current = $link.TargetPath -eq $target -and $link.Arguments -eq $arguments;" ^
+  "  if ($link.WorkingDirectory -ne $repo -or -not ($old -or $current)) { throw ('Rename the unrelated shortcut first. ' + $path) }" ^
   "};" ^
-  "$link.TargetPath = $ps;" ^
+  "if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {" ^
+  "  Set-Location -LiteralPath $repo; $env:Path = $bin + ';' + $env:Path;" ^
+  "  & (Join-Path $bin 'vp.exe') run --filter '@t3tools/desktop' ensure:electron;" ^
+  "  if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $target -PathType Leaf)) { throw 'Install the AIMAX dependencies with vp i and try again.' }" ^
+  "};" ^
+  "$link.TargetPath = $target;" ^
   "$link.WorkingDirectory = $repo;" ^
   "$link.Arguments = $arguments;" ^
   "$link.Description = 'Open AIMAX Desktop';" ^
-  "$link.WindowStyle = 7;" ^
-  "$icon = Join-Path $repo 'apps\desktop\resources\aimax.ico';" ^
-  "if (-not (Test-Path -LiteralPath $icon -PathType Leaf)) { $icon = Join-Path $repo 'apps\web\public\favicon.ico' };" ^
-  "if (Test-Path -LiteralPath $icon -PathType Leaf) { $link.IconLocation = $icon + ',0' };" ^
+  "$link.WindowStyle = 1;" ^
+  "$link.IconLocation = (Join-Path $repo 'apps\desktop\resources\aimax.ico') + ',0';" ^
   "$link.Save();" ^
   "$check = $shell.CreateShortcut($path);" ^
-  "if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or $check.TargetPath -ne $ps -or $check.WorkingDirectory -ne $repo -or $check.Arguments -cne $arguments) { throw 'Could not verify the shortcut. Check the Desktop folder.' };" ^
-  "Write-Host ('Created ' + $path) -ForegroundColor Green; Write-Host 'Double-click AIMAX to start it. Keep the minimized terminal open while you use the app.'"
+  "if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or $check.TargetPath -ne $target -or $check.WorkingDirectory -ne $repo -or $check.Arguments -ne $arguments) { throw 'Could not verify the shortcut. Check the Desktop folder.' };" ^
+  "Write-Host ('Ready. Double-click AIMAX on your desktop. ' + $path) -ForegroundColor Green"
 if errorlevel 1 (
-    echo The shortcut could not be created. Review the message above.
+    echo The shortcut could not be configured. Review the message above.
     pause
     exit /b 1
 )
-pause
 exit /b 0

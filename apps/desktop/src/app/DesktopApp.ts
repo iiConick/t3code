@@ -215,8 +215,8 @@ const startLocalBackend = Effect.gen(function* () {
   yield* electronProtocol.registerDesktopProtocol({
     custom: frontend.current,
     scheme: ElectronProtocol.getDesktopScheme(environment.isDevelopment),
-    ...(environment.isDevelopment
-      ? { targetOrigin: Option.getOrThrow(environment.devServerUrl) }
+    ...(Option.isSome(environment.devServerUrl)
+      ? { targetOrigin: environment.devServerUrl.value }
       : { assetDirectory: environment.clientAssetsDir }),
     clerkFrontendApiHostname: DesktopClerk.desktopClerkFrontendApiHostname,
   });
@@ -235,7 +235,7 @@ const startLocalBackend = Effect.gen(function* () {
   const primaryBackend = yield* (yield* DesktopBackendPool.DesktopBackendPool).primary;
   const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
 
-  if (environment.isDevelopment && Option.isNone(environment.configuredBackendPort)) {
+  if (Option.isSome(environment.devServerUrl) && Option.isNone(environment.configuredBackendPort)) {
     return yield* new DesktopDevelopmentBackendPortRequiredError();
   }
 
@@ -358,7 +358,7 @@ const bootstrap = Effect.fn("desktop.bootstrap")(function* (backendStarted: bool
   const primaryBackend = yield* (yield* DesktopBackendPool.DesktopBackendPool).primary;
   const config = yield* primaryBackend.currentConfig;
   if (
-    !environment.isDevelopment &&
+    Option.isNone(environment.devServerUrl) &&
     Option.isSome(config) &&
     Option.isNone(config.value.preflightFailure)
   ) {

@@ -79,6 +79,9 @@ function resolveSourceTreeIconPath(
   ext: keyof DesktopIconPaths,
 ): string | undefined {
   if (environment.isPackaged || ext === "icns") return undefined;
+  if (ext === "ico" && environment.platform === "win32" && environment.isDevelopment) {
+    return environment.path.join(environment.rootDir, "apps/desktop/resources/aimax.ico");
+  }
   const brand = environment.isDevelopment ? "dev" : "prod";
   const fileNames = sourceTreeIconFileNames[brand];
   const fileName =

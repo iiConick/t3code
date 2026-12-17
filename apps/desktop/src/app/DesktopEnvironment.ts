@@ -150,7 +150,13 @@ const make = Effect.fn("desktop.environment.make")(function* (
   const config = yield* DesktopConfig.DesktopConfig;
   const homeDirectory = input.homeDirectory;
   const devServerUrl = config.devServerUrl;
-  const isDevelopment = Option.isSome(devServerUrl);
+  const aimaxDesktop =
+    input.platform === "win32" &&
+    !input.isPackaged &&
+    config.aimaxDesktop &&
+    Option.isNone(devServerUrl);
+  // Keep the shortcut on the existing Chromium profile and t3code-dev origin even without Vite.
+  const isDevelopment = aimaxDesktop || Option.isSome(devServerUrl);
   const appDataDirectory =
     input.platform === "win32"
       ? Option.getOrElse(config.appDataDirectory, () =>
@@ -174,7 +180,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
     isDevelopment,
     appVersion: input.appVersion,
   });
-  const displayName = branding.displayName;
+  const displayName = aimaxDesktop ? "AIMAX" : branding.displayName;
   const stateDir = resolveDesktopStateDir({
     baseDir,
     isDevelopment,
@@ -230,7 +236,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
     otlpExportIntervalMs: config.otlpExportIntervalMs,
     otlpHeaders: config.otlpHeaders,
     otlpProtocol: config.otlpProtocol,
-    branding,
+    branding: { ...branding, displayName },
     displayName,
     appUserModelId: Option.getOrElse(config.appUserModelIdOverride, () =>
       isDevelopment ? "com.t3tools.t3code.dev" : "com.t3tools.t3code",

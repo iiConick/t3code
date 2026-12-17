@@ -67,7 +67,15 @@ describe("DesktopEnvironment", () => {
         { VITE_DEV_SERVER_URL: "http://localhost:5173" },
       );
       const production = yield* makeEnvironment();
+      const shortcut = yield* makeEnvironment(
+        { platform: "win32" },
+        { T3CODE_AIMAX_DESKTOP: "true", T3CODE_HOME: "/local/AIMAX-Data" },
+      );
 
+      assert.equal(shortcut.stateDir, "/local/AIMAX-Data/userdata");
+      assert.isTrue(shortcut.isDevelopment);
+      assert.equal(shortcut.devServerUrl._tag, "None");
+      assert.equal(shortcut.displayName, "AIMAX");
       assert.equal(development.stateDir, "/Users/alice/.t3/dev");
       assert.equal(production.stateDir, "/Users/alice/.t3/userdata");
     }),

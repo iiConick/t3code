@@ -233,7 +233,7 @@ export const make = DesktopLifecycle.of({
       yield* Ref.set(state.quitting, true);
       const shutdown = requestDesktopShutdownAndWait();
       yield* channelSwitch ? shutdown.pipe(Effect.timeout(SHUTDOWN_STALL_THRESHOLD)) : shutdown;
-      if (environment.isDevelopment && !channelSwitch) {
+      if (Option.isSome(environment.devServerUrl) && !channelSwitch) {
         yield* electronApp.exit(75);
         return;
       }
