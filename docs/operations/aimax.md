@@ -36,7 +36,7 @@ If Git reports `Permission denied` while creating the work tree, check the desti
 
 If startup failed with `DevRunnerLockError` and `EPERM` while creating `.t3` under your Windows profile, run just the launch block below. The runner failed to create its data directory before taking a lock. Leave any existing locks and permissions alone.
 
-Use this block each time you start AIMAX. The separate folder `%LOCALAPPDATA%\AIMAX-Data` keeps state outside the Git checkout. Look for `AIMAX-Data` at the end of `baseDir` in the startup log. Use the same folder on subsequent launches to reopen the same local profile. Existing data in other profiles stays in place.
+Use this block to start AIMAX from PowerShell. The separate folder `%LOCALAPPDATA%\AIMAX-Data` keeps state outside the Git checkout. Look for `AIMAX-Data` at the end of `baseDir` in the startup log. Use the same folder on subsequent launches to reopen the same local profile. Existing data in other profiles stays in place.
 
 ```powershell
 & {
@@ -44,6 +44,14 @@ Use this block each time you start AIMAX. The separate folder `%LOCALAPPDATA%\AI
     vp run dev:desktop --home-dir "$env:LOCALAPPDATA\AIMAX-Data"
 }
 ```
+
+For a Windows desktop shortcut, run the following command once after installing AIMAX and Vite+ in the default locations.
+
+```powershell
+& "$env:LOCALAPPDATA\AIMAX\scripts\Create-AIMAX-Shortcut.cmd"
+```
+
+Double-click **AIMAX** on your desktop to open the same profile. Keep the minimized terminal open while using AIMAX. To stop the development server before another launch, restore that terminal and press **Ctrl+C**. The shortcut uses the code in your current checkout, so it keeps working after updates.
 
 Choose a project and configure a provider you have access to. To use the Windows browser client with that profile, stop the desktop runner first. Run `vp run dev --home-dir "$env:LOCALAPPDATA\AIMAX-Data"` from the checkout and open the pairing URL printed by the runner. Keep pairing URLs private. Browser capture needs a secure context such as localhost. Desktop has the global talk and stop keys and the Git update button.
 
