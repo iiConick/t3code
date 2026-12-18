@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
-import * as NodeTimersPromises from "node:timers/promises";
+import { withLockRetry } from "./fileLockRetry.ts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -132,22 +132,6 @@ async function changeRevision(
     if ((await read(path, limit))?.revision !== revision) return fail(changed);
     await operation();
   });
-}
-
-async function withLockRetry(operation: () => Promise<void>) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await operation();
-    } catch (cause) {
-      if (
-        NodePath.sep !== "\\" ||
-        attempt >= 10 ||
-        !["EPERM", "EACCES", "EBUSY"].some((code) => isCode(cause, code))
-      )
-        throw cause;
-      await NodeTimersPromises.setTimeout(75);
-    }
-  }
 }
 
 async function write(path: string, body: string, revision: string | null, limit: number) {

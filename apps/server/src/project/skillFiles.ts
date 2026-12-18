@@ -3,6 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as Schema from "effect/Schema";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
+import { withLockRetry } from "./fileLockRetry.ts";
 import { isMap, parseDocument, stringify } from "yaml";
 import type { SkillDocument, SkillScope, SkillStudioInput, SkillSummary } from "@t3tools/contracts";
 
@@ -170,8 +171,12 @@ export async function openSkill(
   }
   return result.skill;
 }
-export async function* skillDocuments(roots: SkillRoots, options?: { portableOnly: boolean }) {
+export async function* skillDocuments(
+  roots: SkillRoots,
+  options?: { portableOnly: boolean; scope?: SkillScope },
+) {
   for (const scope of ["project", "personal"] as const) {
+    if (options?.scope && options.scope !== scope) continue;
     const dir = await folder(roots, scope);
     if (!dir) continue;
     const names: string[] = [];
@@ -259,9 +264,11 @@ export async function saveSkill(
           await NodeFSP.copyFile(temp, dest, NodeFSP.constants.COPYFILE_EXCL);
         });
       } else {
-        if ((await read(directory, scope, name))?.skill.revision !== revision)
-          return fail("Skill changed on disk. Reopen it before saving.");
-        await NodeFSP.rename(temp, dest);
+        await withLockRetry(async () => {
+          if ((await read(directory, scope, name))?.skill.revision !== revision)
+            return fail("Skill changed on disk. Reopen it before saving.");
+          await NodeFSP.rename(temp, dest);
+        });
       }
     } finally {
       await NodeFSP.unlink(temp).catch(() => undefined);

@@ -228,6 +228,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.filesystemGetMetadata]: "workspace",
   [WS_METHODS.skillStudio]: "workspace",
   [WS_METHODS.projectBrain]: "workspace",
+  [WS_METHODS.deviceSync]: "workspace",
   [WS_METHODS.addonGallery]: "workspace",
   [WS_METHODS.agentSessionsScan]: "workspace",
   [WS_METHODS.agentSessionsImport]: "workspace",

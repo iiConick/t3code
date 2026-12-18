@@ -20,14 +20,14 @@ const decoded = Schema.decodeUnknownOption(BrainSyncSnapshot);
 const portable = Schema.decodeUnknownOption(Schema.fromJsonString(PortableSyncData));
 const isSkill = Schema.is(PortableSkill);
 export const isSnapshotId = Schema.is(BrainSyncSnapshot.fields.id);
-const credential =
+export const credential =
   /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|\b(?:sk-|sk_live_|rk_live_|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|xapp-|npm_|hf_|AIza|AKIA|ASIA)[A-Za-z0-9_-]{12,}|\beyJ[\w-]+\.[\w-]+\.[\w-]+|\b[a-z][\w+.-]{0,31}:\/\/[^/\s:@]+:[^/\s@]+@|\b(?:Bearer|Basic)\s+[\w.+/-]{12,}|(?:\b|_)(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|client[_ -]?secret|password|private[_ -]?key|auth[_ -]?token)["']?\s*[:=]\s*["']?[\w+./=-]{8,}/i;
 
 function checkText(value: string) {
   if (credential.test(value)) fail("Remove credential-like text before sharing this snapshot.");
 }
 const key = ({ scope, name }: Pick<PortableSkill, "scope" | "name">) => scope + ":" + name;
-function checkSkill(skill: PortableSkill) {
+export function checkSkill(skill: PortableSkill) {
   checkName(skill.name);
   checkText(skill.name);
   checkText(skill.description);

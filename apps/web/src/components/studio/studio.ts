@@ -107,7 +107,7 @@ export function useStudioStore<T>(
 export function studioKey(scope: string, name: string) {
   return "t3:studio:v1:" + JSON.stringify([scope, name]);
 }
-export function runState(t: EnvironmentThreadShell | undefined): RunState {
+function runState(t: EnvironmentThreadShell | undefined): RunState {
   if (!t) return "unknown";
   if (
     t.hasPendingApprovals ||

@@ -353,6 +353,7 @@ import {
 import * as AgentSessionScanner from "./project/AgentSessionScanner.ts";
 import * as AddonGallery from "./project/AddonGallery.ts";
 import * as ProjectBrain from "./project/ProjectBrain.ts";
+import * as DeviceSync from "./project/deviceSync.ts";
 import * as SkillStudio from "./project/SkillStudio.ts";
 import * as AgentSessionImporter from "./project/AgentSessionImporter.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
@@ -3415,6 +3416,7 @@ const layerWsRpc = (
         const agentSessionScanner = yield* AgentSessionScanner.AgentSessionScanner;
         const skillStudio = yield* SkillStudio.make;
         const projectBrain = yield* ProjectBrain.make;
+        const deviceSync = yield* DeviceSync.make(currentSession.subject);
         const addonGallery = yield* AddonGallery.make(
           currentSessionId,
           currentSession.scopes.includes(AuthSettingsWriteScope),
@@ -4684,6 +4686,7 @@ const layerWsRpc = (
           [WS_METHODS.attachmentsDelete]: (input) => deletePendingAttachment(input.attachmentId),
           [WS_METHODS.skillStudio]: (input) => skillStudio(input),
           [WS_METHODS.projectBrain]: (input) => projectBrain(input),
+          [WS_METHODS.deviceSync]: (input) => deviceSync(input),
           [WS_METHODS.addonGallery]: (input) => addonGallery(input),
           [WS_METHODS.agentSessionsScan]: () =>
             currentSession.scopes.includes(AuthOrchestrationOperateScope)

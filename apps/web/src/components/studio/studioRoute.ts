@@ -1,4 +1,4 @@
-export const sections = [
+const sections = [
   "missions",
   "parallel",
   "workflows",

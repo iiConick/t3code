@@ -60,6 +60,8 @@ export * from "./filesystem.ts";
 export * from "./agentSessions.ts";
 export * from "./skillStudio.ts";
 export * from "./projectBrain.ts";
+export * from "./deviceSync.ts";
+export * from "./deviceDashboard.ts";
 export * from "./brainSync.ts";
 export * from "./addonGallery.ts";
 export * from "./communityGallery.ts";

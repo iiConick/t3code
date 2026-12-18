@@ -70,7 +70,7 @@ const texEscapes: Record<string, string> = {
   "~": "\\textasciitilde{}",
   "^": "\\textasciicircum{}",
 };
-export function escapeTex(text: string) {
+function escapeTex(text: string) {
   return text
     .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ")
     .replace(/[\\{}%$&#_~^]/gu, (s) => texEscapes[s]!);

@@ -70,7 +70,11 @@ For a new connection, T3 creates `T3 Brain/project-…` inside the folder you se
 
 **Copy active notes to this location** is optional. It preserves originals, excludes the archive and stops on conflicting content. A synced folder can upload files, including any source links in the Markdown. Switching without copying clears pins and pauses note links in the tray and saved collections. Clips, collections, recent folder paths and pin choices stay in the project settings on the T3 server. **Forget** removes a recent folder from the list and keeps the files.
 
-## Sync a private setup between desktops
+## Automatic sync
+
+For recurring transfers across all projects, follow [Automatic sync between two computers](./automatic-sync.md). Pair once in **Settings → Sharing & access → Automatic sync**. You can still use manual snapshots to share selected items.
+
+## Manual snapshots
 
 1. Install iiConick Code on both computers. Open the matching project on the first computer. Go to **Dashboard → Studio → Brain → Storage**. Connect a private folder synced by your desktop cloud app. Enable **Copy active notes to this location** if you want to bring your current notes across. Check **Project folder** for the exact notebook created inside that folder.
 2. In **Sync**, choose **Create snapshot**. Give it a recognizable name. Select individual layouts, add-ons and saved workflow templates. Choose **Load available skills** to include eligible project or personal skills from the host. Expand each item before sending it. A dashboard includes the full text of its attached add-ons. Choose **Save to folder**.

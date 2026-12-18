@@ -257,16 +257,19 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
           cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
-          ## iiConick Code
-          - Open **Dashboard → Studio** to plan missions, compare worktrees, save workflows, review Pup briefs, run blind comparisons, track experiments, make interactive apps and propose changes to the fork.
-          - Open **Brain → History** in a supported Codex import to search older messages.
-          - In **Brain → Storage**, connect your private synced notebook. Use **Brain → Sync** to review and move dashboards, add-ons, workflows and skills between devices. Keep your snapshot folder private.
-          - Includes the built-in public Community gallery. Only share content you intend to make public.
+          ## Automatic sync across computers
+
+          Pair once under **Settings → Sharing & access → Automatic sync**. Select a private folder synced by OneDrive or another desktop cloud app. On the second computer, choose **Join with a sync key**. Keep the key separate from the folder. Sync is off until you enable it.
+
+          - Project entries, saved conversation text, compatible Markdown skills, dashboard layouts and add-ons sync automatically while the app is open. Manual snapshots remain available.
+          - Source files, attachments, logins, running sessions and bundled skill packages stay local. Only pair computers you trust to update your skills.
+          - [Pairing guide and conflict recovery](https://github.com/iiConick/t3code/blob/main/docs/user/automatic-sync.md)
 
           ### Install or upgrade
-          Windows x64 users should run the .exe. On Linux choose the matching AppImage or Debian package. The packages are unsigned. Check the SHA-256 digest against SHA256SUMS.txt before installing.
 
-          Version 1.0.0 needs a manual install once. From 2.0.0, Windows and AppImage installations can check this fork for future updates and install with your confirmation. Debian packages use manual updates. The stable*.yml files are for the updater. The packaged app uses ~/.iiconick-code by default. Other profiles and chats stay on their original devices.
+          On Windows or AppImage 2.0.0, choose **Help → Check for Updates**, download if prompted and confirm installation. For 1.0.0, Debian or a fresh install, download the matching package below. Windows x64 uses the .exe. The builds are unsigned. Compare the SHA-256 checksum with SHA256SUMS.txt before a manual install.
+
+          The packaged app uses ~/.iiconick-code by default. If your chats are in a development build, pair that profile separately. The stable*.yml files are for the updater.
           NOTES
           gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "iiConick Code $APP_VERSION" \

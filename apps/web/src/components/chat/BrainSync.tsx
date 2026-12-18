@@ -100,6 +100,9 @@ export default function BrainSync({ view }: { view: BrainView }) {
     );
   return (
     <div className="space-y-4 p-4 text-sm sm:p-5">
+      {window.desktopBridge ? (
+        <p className="rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-xs leading-relaxed">{gt`Want all your projects and chats to stay in sync? Open Settings → Sharing & access → Automatic sync. You can still use snapshots below for individual items.`}</p>
+      ) : null}
       <section className="space-y-3 rounded-xl border bg-muted/20 p-4">
         <div className="flex items-center gap-2 font-medium">
           <CloudSyncIcon className="size-4" />

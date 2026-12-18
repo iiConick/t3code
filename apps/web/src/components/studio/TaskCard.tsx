@@ -16,7 +16,7 @@ import { LabSelect, ThreadLink, labPanel, labField, labHint } from "./LabsShared
 import { buildPrompt, canStart, type Plan, type Step } from "./missions.logic";
 import type { Studio } from "./studio";
 
-export function previewDocument(fragment: string) {
+function previewDocument(fragment: string) {
   const body = DOMPurify.sanitize(fragment, {
     ALLOWED_TAGS: [
       "div",

@@ -131,6 +131,7 @@ import {
   WorkspaceTaskFolderResult,
 } from "./workspaceFolders.ts";
 import { AddonGalleryInput, AddonGalleryResult, AddonGalleryError } from "./addonGallery.ts";
+import { DeviceSyncInput, DeviceSyncResult, DeviceSyncError } from "./deviceSync.ts";
 import { ProjectBrainInput, ProjectBrainResult, ProjectBrainError } from "./projectBrain.ts";
 import { SkillStudioInput, SkillStudioResult, SkillStudioError } from "./skillStudio.ts";
 import {
@@ -559,6 +560,7 @@ export const WS_METHODS = {
   filesystemGetMetadata: "filesystem.getMetadata",
   skillStudio: "skills.studio",
   projectBrain: "project.brain",
+  deviceSync: "device.sync",
   addonGallery: "addons.gallery",
   agentSessionsScan: "agentSessions.scan",
   agentSessionsImport: "agentSessions.import",
@@ -1940,6 +1942,11 @@ const WsAddonGalleryRpc = Rpc.make(WS_METHODS.addonGallery, {
   error: Schema.Union([AddonGalleryError, EnvironmentAuthorizationError]),
 });
 
+const WsDeviceSyncRpc = Rpc.make(WS_METHODS.deviceSync, {
+  payload: DeviceSyncInput,
+  success: DeviceSyncResult,
+  error: Schema.Union([DeviceSyncError, EnvironmentAuthorizationError]),
+});
 const WsProjectBrainRpc = Rpc.make(WS_METHODS.projectBrain, {
   payload: ProjectBrainInput,
   success: ProjectBrainResult,
@@ -2956,6 +2963,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkspaceApproveLayoutCommandsRpc,
   WsFilesystemGetMetadataRpc,
   WsSkillStudioRpc,
+  WsDeviceSyncRpc,
   WsProjectBrainRpc,
   WsAddonGalleryRpc,
   WsAgentSessionsScanRpc,

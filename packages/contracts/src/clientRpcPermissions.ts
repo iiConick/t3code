@@ -21,6 +21,7 @@ import { WS_METHODS } from "./rpc.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
+  [WS_METHODS.deviceSync]: AuthEnvironmentMaintainScope,
   [WS_METHODS.projectBrain]: AuthOrchestrationOperateScope,
   [WS_METHODS.addonGallery]: AuthOrchestrationReadScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
@@ -147,6 +148,17 @@ export function clientRpcRequiredScopes(
   if (method === WS_METHODS.peerLinksPairLink && input !== undefined) {
     const held = mcpClientScopes(decodeLinkPairing(input).access);
     return [AuthAccessWriteScope, ...held];
+  }
+  if (method === WS_METHODS.deviceSync) {
+    return [
+      AuthEnvironmentMaintainScope,
+      AuthSettingsWriteScope,
+      AuthOrchestrationReadScope,
+      AuthOrchestrationOperateScope,
+      AuthFilesystemReadScope,
+      AuthFilesystemWriteScope,
+      AuthProvidersManageScope,
+    ];
   }
   if (method === WS_METHODS.projectBrain) {
     const action =
