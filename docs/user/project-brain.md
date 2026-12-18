@@ -17,6 +17,16 @@ Use the **tray** to choose what goes into a prompt. Use **notes** to keep inform
 
 You can also use **Save as note** on a clip or **New note** in the notebook. Neither action launches an AI review.
 
+## Recover an older Codex conversation
+
+Open the imported chat on its original T3 host and choose **Brain → History**. **Browse history** on the import notice is a shortcut. The chat timeline keeps its first prompt and recent messages. History reads the original conversation on demand, including the middle of long imports.
+
+1. Choose **Browse** to start at the beginning, or enter a phrase and choose **Search**. Filter to **Prompts** or **Replies** and use the page number to jump. Large conversations can take a few minutes to open. Changing pages keeps your selections.
+2. Check the messages that matter. Long messages are split into numbered parts. Choose **Draft note** to edit and save a linked Markdown note, or **Add to tray** to gather them into a single clip in conversation order.
+3. To extract decisions, open **Librarian**, include enabled tray items and check which other sources are enabled before starting a review. You control what the model sees and which suggestions you save.
+
+History shows user and assistant text. It omits tool records, internal Codex context and binary attachments. Reading history leaves the original file and imported timeline intact and uses no model credits. The host needs its original Codex files and an enabled Codex provider. Compressed files are supported. The original import limits on source size and selected text still apply. If an inherited branch is missing, History displays a warning.
+
 ## What travels with a message
 
 | Item             | Behavior                                                                                                                                                                               |
@@ -59,6 +69,18 @@ T3 creates folders as needed. It skips unsupported files and linked or oversized
 For a new connection, T3 creates `T3 Brain/project-…` inside the folder you select. To use a notebook from another computer, wait for sync, select **Open an existing T3 notebook** and choose the folder containing its `README.md` and `Notes`. Different projects share the same notes only if you deliberately connect them to the same notebook.
 
 **Copy active notes to this location** is optional. It preserves originals, excludes the archive and stops on conflicting content. A synced folder can upload files, including any source links in the Markdown. Switching without copying clears pins and pauses note links in the tray and saved collections. Clips, collections, recent folder paths and pin choices stay in the project settings on the T3 server. **Forget** removes a recent folder from the list and keeps the files.
+
+## Sync a private setup between desktops
+
+1. Install iiConick Code on both computers. Open the matching project on the first computer. Go to **Dashboard → Studio → Brain → Storage**. Connect a private folder synced by your desktop cloud app. Enable **Copy active notes to this location** if you want to bring your current notes across. Check **Project folder** for the exact notebook created inside that folder.
+2. In **Sync**, choose **Create snapshot**. Give it a recognizable name. Select individual layouts, add-ons and saved workflow templates. Choose **Load available skills** to include eligible project or personal skills from the host. Expand each item before sending it. A dashboard includes the full text of its attached add-ons. Choose **Save to folder**.
+3. Wait for your sync app to finish on both devices. On the second desktop, open the destination project and choose **Brain → Storage → Open an existing T3 notebook** after selecting the folder provider. Select the notebook containing `README.md` and `Notes`, then choose **Connect folder**.
+4. Open **Sync → Check for snapshots → Review import**. Select the trusted items you want and choose **Import selected**. Dashboards and their add-ons go into this client profile. Workflows go into the selected project. Skill files are installed on the selected project’s host, with personal skills available across projects. Select the imported dashboard with the dashboard picker.
+5. For subsequent transfers, create another snapshot on either device and review it on the other. Remove obsolete snapshots with the trash button. Removal propagates through the folder, while previously imported items remain.
+
+Notes are Markdown files that your sync app can transfer as you edit them. Refresh Brain to read changes and avoid editing the same note from two computers at once. Snapshots are point-in-time copies. Matching items are skipped, conflicting dashboard names get a suffix, and existing skill folders are kept. Skills carry their instructions only. Check for missing scripts and supporting files before using them.
+
+Keep the entire notebook private. Prompt text, skill instructions and Markdown can contain sensitive information. Never sync the app’s profile directory, database or credentials. Snapshots omit chat history, active missions, model approvals, experiment records, project links, scratchpad text and checklist progress. Sync does not publish to Community.
 
 ## How the librarian works
 

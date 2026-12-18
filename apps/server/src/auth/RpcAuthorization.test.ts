@@ -236,9 +236,85 @@ it.effect("separates reading memory, saving context and launching the librarian"
       ),
     );
     const projectId = ProjectId.make("brain");
+    const viewer = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(
+        Layer.merge(
+          handlers,
+          RpcAuthorization.layer([AuthOrchestrationReadScope, AuthFilesystemReadScope]),
+        ),
+      ),
+    );
+    expect(
+      yield* viewer[WS_METHODS.projectBrain]({ action: "missionList", projectId }),
+    ).toMatchObject({ action: "status" });
+    const id = "afa5e61a-422a-43db-87bb-a8d9449848bb";
+    const syncRef = { projectId, id, revision: "a".repeat(64), version: "" };
+    expect(yield* client[WS_METHODS.projectBrain]({ action: "syncList", projectId })).toMatchObject(
+      { action: "status" },
+    );
+    expect(
+      yield* client[WS_METHODS.projectBrain]({ action: "syncOpen", ...syncRef }),
+    ).toMatchObject({ action: "status" });
+    expect(
+      yield* client[WS_METHODS.projectBrain]({ action: "syncSkills", projectId }).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+    expect(
+      yield* client[WS_METHODS.projectBrain]({ action: "syncRemove", ...syncRef }).pipe(
+        Effect.flip,
+      ),
+    ).toMatchObject({ requiredPermission: AuthFilesystemWriteScope });
+    expect(
+      yield* client[WS_METHODS.projectBrain]({
+        action: "syncPublish",
+        projectId,
+        label: "Demo",
+        version: "",
+        skills: [],
+        data: "",
+      }).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthFilesystemWriteScope });
+    expect(
+      yield* client[WS_METHODS.projectBrain]({
+        action: "syncInstall",
+        ...syncRef,
+        selected: [{ name: "demo", scope: "project" }],
+      }).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+    expect(
+      yield* viewer[WS_METHODS.projectBrain]({ action: "missionRemove", projectId, id }).pipe(
+        Effect.flip,
+      ),
+    ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
+    expect(
+      yield* client[WS_METHODS.projectBrain]({ action: "missionRemove", projectId, id }).pipe(
+        Effect.flip,
+      ),
+    ).toMatchObject({ requiredPermission: AuthFilesystemWriteScope });
+    expect(
+      yield* client[WS_METHODS.projectBrain]({
+        action: "missionSave",
+        projectId,
+        mission: {
+          id,
+          goal: "Demo",
+          steps: [{ title: "Review", phase: "ready", task: "", thread: "" }],
+        },
+      }).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthFilesystemWriteScope });
+
     expect(yield* client[WS_METHODS.projectBrain]({ action: "load", projectId })).toMatchObject({
       action: "status",
     });
+    expect(
+      yield* client[WS_METHODS.projectBrain]({
+        action: "history",
+        projectId,
+        threadId: ThreadId.make("import:codex:demo"),
+        page: 0,
+        role: "all",
+        query: "",
+      }),
+    ).toMatchObject({ action: "status" });
     expect(
       yield* client[WS_METHODS.projectBrain]({
         action: "connect",

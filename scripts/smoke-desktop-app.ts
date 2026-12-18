@@ -125,6 +125,10 @@ try {
         .getByRole("button", { name: "Dashboard", exact: true })
         .click({ timeout: STEP_TIMEOUT_MS });
       await page
+        .getByRole("button", { name: "Studio", exact: true })
+        .click({ timeout: STEP_TIMEOUT_MS });
+      await page.locator("[data-studio]").waitFor({ timeout: STEP_TIMEOUT_MS });
+      await page
         .getByRole("button", { name: "Community", exact: true })
         .click({ timeout: STEP_TIMEOUT_MS });
       await page

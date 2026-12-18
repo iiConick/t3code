@@ -309,3 +309,83 @@ it("requires a fresh opt-in to copy if a synced folder or notebook changes", asy
     await page.viewport(old.width, old.height);
   }
 });
+
+it("browses and searches imported history, combines pages and saves a source-linked clip without running a model", async () => {
+  const old = { width: window.innerWidth, height: window.innerHeight };
+  const source = ThreadId.make("import:codex:example");
+  const requests: ProjectBrainInput[] = [];
+  let library: BrainLibrary = { ...initial, tray: { ...initial.tray, items: [] } };
+  try {
+    await page.viewport(390, 760);
+    await using _screen = await render(
+      <BrainDialog
+        initial="notes"
+        project={project}
+        projectName="DemoSynth"
+        threadId={source}
+        write
+        model={null}
+        update={() => undefined}
+        close={() => undefined}
+        insert={() => true}
+        request={async (input) => {
+          requests.push(input);
+          if (input.action === "history") {
+            return {
+              action: "history",
+              title: "Release criteria",
+              page: input.page,
+              pages: 2,
+              total: 30,
+              matches: 9,
+              missingBase: false,
+              messages: [
+                {
+                  index: input.page ? 19 : 7,
+                  part: 1,
+                  parts: 1,
+                  text: input.page ? "Export in mono." : "Export at 48 kHz.",
+                  role: "assistant",
+                  createdAt: "2026-12-01T01:00:00Z",
+                },
+              ],
+            };
+          }
+          if (input.action === "tray") library = { ...library, tray: input.tray };
+          return { action: "library", library };
+        }}
+      />,
+    );
+    await button("History").click();
+    await box("Search original chat").fill("Export");
+    await button("Replies").click();
+    await button("Search").click();
+    await checkbox("Assistant #7").click();
+    await button("Next page").click();
+    await checkbox("Assistant #19").click();
+    await button("Add to tray").click();
+    await expect.element(page.getByText("Release criteria")).toBeVisible();
+    expect(requests.map((request) => request.action)).toEqual([
+      "load",
+      "history",
+      "history",
+      "tray",
+    ]);
+    expect(requests[2]).toEqual({
+      action: "history",
+      query: "Export",
+      role: "assistant",
+      page: 1,
+      threadId: source,
+      projectId: project.projectId,
+    });
+    expect(library.tray.items[0]).toMatchObject({
+      kind: "clip",
+      source,
+      enabled: true,
+      text: expect.stringMatching(/Export at 48 kHz\.[\s\S]+Export in mono\./),
+    });
+  } finally {
+    await page.viewport(old.width, old.height);
+  }
+});

@@ -38,6 +38,7 @@ export function ProjectTools({
     target?.modelSelection ?? project.defaultModelSelection ?? undefined,
   );
   const brain = useProjectBrain({
+    providers: entries,
     project: ref,
     threadId: target?.id ?? null,
     routeKey: "dashboard",

@@ -1,3 +1,4 @@
+import type { Section } from "../studio/studioRoute";
 import { useRef, useState } from "react";
 import { useGT } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
@@ -24,7 +25,8 @@ export type Panel =
   | { mode: "inspect" | "edit" | "publish" | "unlist" | "forget"; entry: Entry };
 export const projectKey = (project: EnvironmentProject) =>
   JSON.stringify([project.environmentId, project.id]);
-export function useTargets(board: Board) {
+export function useTargets(saved: Board, studioProject?: string) {
+  const board = studioProject ? { ...saved, project: studioProject } : saved;
   const projects = useProjects().filter((p) => !p.archivedAt && !p.isScratch);
   const primary = usePrimaryEnvironmentId();
   const project =
@@ -39,6 +41,8 @@ export function useDashboard(
   personal: Personal,
   targets: ReturnType<typeof useTargets>,
   gallery: boolean,
+  studio?: Section,
+  surface?: string,
 ) {
   const gt = useGT();
   const { board, state, save } = personal;
@@ -82,6 +86,13 @@ export function useDashboard(
     return save((s) => updateBoard(s, board.id, edit));
   }
   function select(p: EnvironmentProject) {
+    if (studio) {
+      void navigate({
+        to: "/dashboard",
+        search: { view: studio, studioProject: projectKey(p), ...(surface ? { surface } : {}) },
+      });
+      return true;
+    }
     return change((b) => ({ ...b, project: projectKey(p) }));
   }
   // Return to the first addition even on a long board. The grid mounts only after routing.
@@ -95,9 +106,20 @@ export function useDashboard(
       first.scrollIntoView({ block: "nearest" });
     }
   }
-  function visit(view: "dashboard" | "gallery" | "community", firstNewCard?: number) {
+  function visit(view: Section | "dashboard" | "gallery" | "community", firstNewCard?: number) {
     addedAt.current = firstNewCard ?? null;
-    void navigate({ to: "/dashboard", search: view === "dashboard" ? {} : { view } });
+    void navigate({
+      to: "/dashboard",
+      search:
+        view === "dashboard"
+          ? {}
+          : {
+              view,
+              ...(studio && project && view !== "gallery" && view !== "community"
+                ? { studioProject: projectKey(project) }
+                : {}),
+            },
+    });
   }
   function openThread(id: ThreadId) {
     if (!project) return;

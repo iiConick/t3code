@@ -1,10 +1,12 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useGT } from "gt-react";
 import {
   BrainIcon,
   BotIcon,
   DatabaseIcon,
+  CloudSyncIcon,
   FileTextIcon,
+  HistoryIcon,
   LayersIcon,
   LoaderCircleIcon,
   RefreshCwIcon,
@@ -16,22 +18,29 @@ import type {
   ModelSelection,
   ProjectBrainInput,
   ProjectBrainResult,
+  StudioMissionInput,
   ScopedProjectRef,
   ThreadId,
 } from "@t3tools/contracts";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle, DialogDescription } from "../ui/dialog";
 import { brainStatus, type BrainClip, type BrainTab } from "./projectBrain.logic";
+import { BrainHistory } from "./BrainHistory";
 import { BrainNotes } from "./BrainNotes";
 import { ContextTray } from "./ContextTray";
 import { BrainStorage } from "./BrainStorage";
 import type { ReplyReview } from "./useReplyReview";
 import { BrainLibrarian } from "./BrainLibrarian";
 
+const BrainSync = lazy(() => import("./BrainSync"));
+
 interface Props {
+  readSkills?: boolean;
+  installSkills?: boolean;
   projectName: string;
   project: ScopedProjectRef;
   initial: BrainTab;
+  historyAvailable?: boolean;
   threadId: ThreadId | null;
   model: ModelSelection | null;
   write: boolean;
@@ -43,10 +52,11 @@ interface Props {
   close: () => void;
 }
 type WithoutTarget<T> = T extends unknown ? Omit<T, "projectId" | "version"> : never;
-type Command = WithoutTarget<Exclude<ProjectBrainInput, { action: "status" | "load" | "clip" }>>;
+type DialogInput = Exclude<ProjectBrainInput, StudioMissionInput | { action: "clip" }>;
+type Command = WithoutTarget<Exclude<DialogInput, { action: "status" | "load" }>>;
 export interface BrainView extends Pick<
   Props,
-  "project" | "threadId" | "write" | "model" | "follow"
+  "project" | "threadId" | "write" | "model" | "follow" | "readSkills" | "installSkills"
 > {
   library: BrainLibrary;
   busy: boolean;
@@ -72,7 +82,7 @@ export default function BrainDialog(props: Props) {
   const scroll = useRef<HTMLDivElement | null>(null);
   const projectId = props.project.projectId;
 
-  async function request(input: Exclude<ProjectBrainInput, { action: "clip" }>) {
+  async function request(input: DialogInput) {
     if (current.current) return null;
     const controller = new AbortController();
     current.current = controller;
@@ -125,7 +135,7 @@ export default function BrainDialog(props: Props) {
     };
   }, [current]);
   function leave(next: () => void) {
-    if (busy && busy !== "review" && busy !== "load") return;
+    if (busy && busy !== "review" && busy !== "history" && busy !== "load") return;
     if (dirty) {
       setDiscard(() => next);
       return;
@@ -143,6 +153,8 @@ export default function BrainDialog(props: Props) {
   const view: BrainView | null = library
     ? {
         project: props.project,
+        readSkills: props.readSkills ?? false,
+        installSkills: props.installSkills ?? false,
         threadId: props.threadId,
         write: props.write,
         follow: props.follow,
@@ -157,7 +169,14 @@ export default function BrainDialog(props: Props) {
           props.openSource?.(clip);
         },
         error: setError,
-        send: (command) => request({ ...command, projectId, version: library.version }),
+        send: (command) =>
+          request(
+            command.action === "history" ||
+              command.action === "syncList" ||
+              command.action === "syncSkills"
+              ? { ...command, projectId }
+              : { ...command, projectId, version: library.version },
+          ),
         insert: (text) => {
           if (props.insert(text)) props.close();
           else setError(gt`Open the composer before inserting context.`);
@@ -168,7 +187,11 @@ export default function BrainDialog(props: Props) {
     ["notes", gt`Notes`, FileTextIcon],
     ["tray", gt`Context tray`, LayersIcon],
     ["review", gt`Librarian`, BotIcon],
+    ...((props.historyAvailable ?? props.threadId?.startsWith("import:codex:"))
+      ? [["history", gt`History`, HistoryIcon] as const]
+      : []),
     ["storage", gt`Storage`, DatabaseIcon],
+    ["sync", gt`Sync`, CloudSyncIcon],
   ] as const;
   return (
     <Dialog
@@ -204,7 +227,7 @@ export default function BrainDialog(props: Props) {
               <span className="block truncate">{props.projectName}</span>
             </DialogDescription>
           </div>
-          {busy === "review" ? (
+          {busy === "review" || busy === "history" ? (
             <Button
               type="button"
               size="sm"
@@ -214,7 +237,9 @@ export default function BrainDialog(props: Props) {
                 current.current = null;
                 setBusy(null);
               }}
-            >{gt`Cancel review`}</Button>
+            >
+              {busy === "history" ? gt`Cancel search` : gt`Cancel review`}
+            </Button>
           ) : (
             <Button
               type="button"
@@ -313,7 +338,15 @@ export default function BrainDialog(props: Props) {
           inert={Boolean(discard)}
         >
           {library ? (
-            tab === "storage" ? (
+            tab === "history" && props.threadId ? (
+              <BrainHistory view={view!} threadId={props.threadId} />
+            ) : tab === "sync" ? (
+              <Suspense
+                fallback={<p role="status" className="m-auto text-sm">{gt`Opening sync…`}</p>}
+              >
+                <BrainSync view={view!} />
+              </Suspense>
+            ) : tab === "storage" ? (
               <BrainStorage view={view!} />
             ) : tab === "tray" ? (
               <ContextTray view={view!} />

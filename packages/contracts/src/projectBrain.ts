@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
+import { BrainSyncInput, BrainSyncResult } from "./brainSync.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { MessageId, ProjectId, ThreadId } from "./baseSchemas.ts";
+import { MessageId, NonNegativeInt, ProjectId, ThreadId } from "./baseSchemas.ts";
 
 const text = (limit: number) => Schema.String.check(Schema.isMaxLength(limit));
 export const BRAIN_NOTE_LIMIT = 48_000;
@@ -94,7 +95,53 @@ export const BrainProposal = Schema.Struct({
 export type BrainProposal = typeof BrainProposal.Type;
 const target = { projectId: ProjectId };
 const edit = { ...target, version: Revision };
+export const BRAIN_HISTORY_PAGE_SIZE = 8;
+export const BRAIN_HISTORY_PART_SIZE = 12_000;
+export const BrainHistoryMessage = Schema.Struct({
+  role: Schema.Literals(["user", "assistant"]),
+  createdAt: Schema.String,
+  text: text(BRAIN_HISTORY_PART_SIZE + 1),
+  index: NonNegativeInt,
+  part: NonNegativeInt,
+  parts: NonNegativeInt,
+});
+export type BrainHistoryMessage = typeof BrainHistoryMessage.Type;
+export const StudioMissionId = Schema.String.check(
+  Schema.isUUID(),
+  Schema.isMinLength(36),
+  Schema.isMaxLength(36),
+);
+export const StudioMission = Schema.Struct({
+  id: StudioMissionId,
+  goal: text(4_000),
+  steps: Schema.Array(
+    Schema.Struct({
+      title: text(90),
+      thread: text(256),
+      phase: text(64),
+      task: text(8_000),
+    }),
+  ).check(Schema.isMaxLength(13)),
+});
+export type StudioMission = typeof StudioMission.Type;
+const MissionSummary = Schema.Struct({
+  id: StudioMissionId,
+  goal: StudioMission.fields.goal,
+  updated: text(30),
+});
 export const ProjectBrainInput = Schema.Union([
+  BrainSyncInput,
+  Schema.Struct({ ...target, action: Schema.Literal("missionList") }),
+  Schema.Struct({ ...target, action: Schema.Literal("missionSave"), mission: StudioMission }),
+  Schema.Struct({ ...target, action: Schema.Literal("missionRemove"), id: StudioMissionId }),
+  Schema.Struct({
+    ...target,
+    action: Schema.Literal("history"),
+    threadId: ThreadId,
+    query: text(200),
+    role: Schema.Literals(["all", "user", "assistant"]),
+    page: NonNegativeInt.check(Schema.isLessThanOrEqualTo(200_000)),
+  }),
   Schema.Struct({ ...target, action: Schema.Literal("clip"), clip: Clip }),
   Schema.Struct({ ...target, action: Schema.Literal("status"), includePins: Schema.Boolean }),
   Schema.Struct({ ...target, action: Schema.Literal("load") }),
@@ -132,7 +179,26 @@ export const ProjectBrainInput = Schema.Union([
   }),
 ]);
 export type ProjectBrainInput = typeof ProjectBrainInput.Type;
+export type StudioMissionInput = Extract<
+  ProjectBrainInput,
+  { action: "missionList" | "missionSave" | "missionRemove" }
+>;
 export const ProjectBrainResult = Schema.Union([
+  BrainSyncResult,
+  Schema.Struct({
+    action: Schema.Literal("missions"),
+    missions: Schema.Array(MissionSummary).check(Schema.isMaxLength(32)),
+  }),
+  Schema.Struct({
+    action: Schema.Literal("history"),
+    title: text(140),
+    page: NonNegativeInt,
+    pages: NonNegativeInt,
+    total: NonNegativeInt,
+    matches: NonNegativeInt,
+    missingBase: Schema.Boolean,
+    messages: Schema.Array(BrainHistoryMessage).check(Schema.isMaxLength(BRAIN_HISTORY_PAGE_SIZE)),
+  }),
   Schema.Struct({
     action: Schema.Literal("clip"),
     count: Schema.Number,

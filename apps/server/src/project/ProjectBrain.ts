@@ -1,9 +1,17 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Path from "effect/Path";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
+  BRAIN_HISTORY_PAGE_SIZE,
+  BRAIN_HISTORY_PART_SIZE,
+  type BrainHistoryMessage,
   BRAIN_NOTE_LIMIT,
   BRAIN_TRAY_LIMIT,
   ProjectBrainError,
+  ProviderInstanceId,
+  ThreadId,
   resolveProjectProviderInstanceEnabled,
   type BrainLibrary,
   type BrainProposal,
@@ -16,6 +24,7 @@ import { ServerConfig } from "../config.ts";
 import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import { ProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
+import { AgentSessionScanner, type AgentSessionThreadMessage } from "./AgentSessionScanner.ts";
 import { ProjectService } from "./ProjectService.ts";
 import { checkNotePath, isBrainError, projectBrainFiles } from "./brainFiles.ts";
 
@@ -24,6 +33,7 @@ type ChatLine = Pick<
   OrchestrationV2ConversationMessage,
   "role" | "text" | "streaming" | "notification" | "workflowScript"
 >;
+const isThreadId = Schema.is(ThreadId);
 const error = (detail: string) => new ProjectBrainError({ detail });
 const fileError = (e: unknown) =>
   isBrainError(e)
@@ -148,12 +158,68 @@ export function validateSuggestions(
   return { action: "review" as const, summary: suggestions.summary.slice(0, 3000), proposals };
 }
 
+type HistoryInput = Extract<ProjectBrainInput, { action: "history" }>;
+export function historyPage(
+  input: Pick<HistoryInput, "page" | "query" | "role">,
+  source: readonly AgentSessionThreadMessage[],
+) {
+  const query = input.query.trim().toLowerCase();
+  const hits: {
+    message: AgentSessionThreadMessage;
+    index: number;
+    start: number;
+    parts: number;
+  }[] = [];
+  let total = 0;
+  let length = 0;
+  for (const message of source) {
+    if (message.text.trimStart().startsWith("<codex_internal_context")) continue;
+    const index = ++total;
+    if (input.role !== "all" && message.role !== input.role) continue;
+    if (query && !message.text.toLowerCase().includes(query)) continue;
+    const parts = Math.ceil(message.text.length / BRAIN_HISTORY_PART_SIZE);
+    hits.push({ message, index, start: length, parts });
+    length += parts;
+  }
+  const pages = Math.ceil(length / BRAIN_HISTORY_PAGE_SIZE);
+  const page = Math.max(0, Math.min(pages - 1, input.page));
+  const offset = page * BRAIN_HISTORY_PAGE_SIZE;
+  const messages: BrainHistoryMessage[] = [];
+  for (const { message, index, start, parts } of hits) {
+    if (start + parts <= offset) continue;
+    if (start >= offset + BRAIN_HISTORY_PAGE_SIZE) break;
+    const boundary = (part: number) => {
+      const position = part * BRAIN_HISTORY_PART_SIZE;
+      const code = message.text.charCodeAt(position);
+      return code >= 0xdc00 && code <= 0xdfff ? position + 1 : position;
+    };
+    for (
+      let part = Math.max(0, offset - start);
+      part < parts && messages.length < BRAIN_HISTORY_PAGE_SIZE;
+      part++
+    ) {
+      messages.push({
+        index,
+        part: part + 1,
+        parts,
+        role: message.role,
+        createdAt: message.createdAt,
+        text: message.text.slice(boundary(part), boundary(part + 1)),
+      });
+    }
+  }
+  return { page, pages, total, matches: hits.length, messages };
+}
+
 export const make = Effect.gen(function* () {
+  const scanner = yield* AgentSessionScanner;
   const projects = yield* ProjectService;
   const threads = yield* ThreadManagementService;
   const instances = yield* ProviderInstanceRegistry;
   const settings = yield* ServerSettingsService;
   const { stateDir } = yield* ServerConfig;
+  const home = yield* HostProcess.HomeDirectory;
+  const path = yield* Path.Path;
   return Effect.fn("ProjectBrain.run")(function* (
     input: ProjectBrainInput,
   ): Effect.fn.Return<ProjectBrainResult, ProjectBrainError> {
@@ -161,7 +227,82 @@ export const make = Effect.gen(function* () {
     const maybe = yield* projects.getById(input.projectId).pipe(Effect.mapError(missing));
     if (Option.isNone(maybe) || maybe.value.deletedAt !== null) return yield* missing();
     const project = maybe.value;
+    if (input.action === "history") {
+      const { thread } = yield* threads
+        .getThreadRecords(input.threadId, [])
+        .pipe(Effect.mapError(missing));
+      if (
+        thread.projectId !== project.id ||
+        thread.deletedAt !== null ||
+        thread.historyOrigin !== "v1_import"
+      )
+        return yield* missing();
+      const history = yield* scanner
+        .readHistory(input.threadId)
+        .pipe(Effect.mapError(() => error("Could not read the Codex provider settings.")));
+      if (!history)
+        return yield* error(
+          "Cannot read this import. Check that the original transcript is still available on its T3 host and that Codex is enabled.",
+        );
+      return {
+        action: "history",
+        title: thread.title.slice(0, 140),
+        missingBase: history.missingBase,
+        ...historyPage(input, history.messages),
+      };
+    }
     const storage = projectBrainFiles(stateDir, project.id);
+    if (
+      input.action === "syncList" ||
+      input.action === "syncOpen" ||
+      input.action === "syncPublish" ||
+      input.action === "syncRemove" ||
+      input.action === "syncSkills" ||
+      input.action === "syncInstall"
+    ) {
+      const instance =
+        input.action === "syncSkills" || input.action === "syncInstall"
+          ? yield* instances.getInstance(
+              project.defaultModelSelection?.instanceId ?? ProviderInstanceId.make("codex"),
+            )
+          : null;
+      const roots = {
+        project: project.workspaceRoot,
+        personal: instance?.skillHomePath ?? path.join(home, ".codex"),
+      };
+      return yield* Effect.tryPromise({
+        try: () => storage.sync(input, roots),
+        catch: (cause) =>
+          isBrainError(cause)
+            ? cause
+            : error(
+                "Could not read or update a private snapshot. Check the file, folder and host permissions.",
+              ),
+      });
+    }
+    if (
+      input.action === "missionSave" ||
+      input.action === "missionList" ||
+      input.action === "missionRemove"
+    ) {
+      if (input.action === "missionSave") {
+        const ids = new Set(input.mission.steps.map((step) => step.thread).filter(Boolean));
+        for (const id of ids) {
+          if (!isThreadId(id)) return yield* missing();
+          const { thread } = yield* threads.getThreadRecords(id, []).pipe(Effect.mapError(missing));
+          if (thread.projectId !== project.id || thread.deletedAt !== null)
+            return yield* error("Only share threads from the current project.");
+        }
+      }
+      const missions = yield* Effect.tryPromise({
+        try: () => storage.missions(input),
+        catch: (cause) =>
+          isBrainError(cause)
+            ? cause
+            : error("Check the local mission folder and your access to the T3 host."),
+      });
+      return { action: "missions", missions };
+    }
     if (input.action === "clip")
       return { action: "clip", ...(yield* files(() => storage.append(input.clip))) };
     if (input.action === "status")

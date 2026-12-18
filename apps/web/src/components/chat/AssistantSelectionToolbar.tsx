@@ -6,6 +6,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
+import { AppsSelection } from "../studio/AppsSelection";
 import { useSkillStudio } from "./SkillStudio";
 import { useCaptureContext } from "./ProjectBrain";
 import {
@@ -341,6 +342,9 @@ export function AssistantSelectionToolbar({
           <BookPlusIcon aria-hidden="true" />
           {gt`Create skill`}
         </Button>
+      ) : null}
+      {openSkills || capture ? (
+        <AppsSelection threadRef={threadRef} text={selection.citation.text} dismiss={dismiss} />
       ) : null}
       {readable ? (
         <Button type="button" size="sm" variant="ghost" onClick={read}>

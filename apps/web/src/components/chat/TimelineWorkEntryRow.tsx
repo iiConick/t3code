@@ -1,3 +1,4 @@
+import { useBrainActions } from "./ProjectBrain";
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
 import {
@@ -816,6 +817,10 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       }
       trailing={
         <>
+          {payload?.type === "system_notice" &&
+          payload.id.startsWith("agent-session-import:v2:history-truncated:import:") ? (
+            <ImportedHistoryButton />
+          ) : null}
           {/* Notices skip the timestamp so hovering never moves Sign in. */}
           {item?.type !== "system_notice" ? (
             <TimelineRowTimestamp
@@ -991,6 +996,24 @@ function QuestionAnswerHistory({
         );
       })}
     </div>
+  );
+}
+
+function ImportedHistoryButton() {
+  const brain = useBrainActions();
+  if (!brain?.historyAvailable) return null;
+  return (
+    <button
+      type="button"
+      className="shrink-0 rounded-sm text-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      onClick={(event) => {
+        event.stopPropagation();
+        brain.open("history");
+      }}
+      onKeyDown={stopRowToggle}
+    >
+      <T>Browse history</T>
+    </button>
   );
 }
 

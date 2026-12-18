@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useSearch } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import {
+  OrbitIcon,
   CheckIcon,
   GlobeIcon,
   LayoutDashboardIcon,
@@ -32,16 +33,20 @@ import { AddonDetails } from "./AddonDetails";
 import { AddonEditor } from "./AddonEditor";
 import { ProjectTools } from "./DashboardTools";
 
+import { isSection, type Section } from "../studio/studioRoute";
+const StudioPage = lazy(() => import("../studio/StudioPage"));
 export function Dashboard() {
-  const { view } = useSearch({ from: "/_chat/dashboard" });
+  const { view, studioProject, surface } = useSearch({ from: "/_chat/dashboard" });
   const personal = useDashboardState();
-  const targets = useTargets(personal.board);
+  const targets = useTargets(personal.board, studioProject);
   const key = JSON.stringify([personal.key, personal.board.id, targets.env, targets.project?.id]);
   return (
     <DashboardSession
       key={key}
       personal={personal}
       targets={targets}
+      studio={isSection(view) ? view : undefined}
+      surface={surface}
       gallery={view === "gallery"}
       community={view === "community"}
     />
@@ -53,22 +58,33 @@ export function DashboardSession({
   targets,
   gallery,
   community = false,
+  studio,
+  surface,
 }: {
   personal: Personal;
   targets: ReturnType<typeof useTargets>;
   gallery: boolean;
   community?: boolean;
+  studio?: Section | undefined;
+  surface?: string | undefined;
 }) {
-  const space = useDashboard(personal, targets, gallery);
+  const space = useDashboard(personal, targets, gallery, studio, surface);
   const [revision, refreshCommunity] = useState(0);
   const { panel, project } = space;
   const gt = useGT();
   const tabs = [
     { id: "dashboard", label: gt`Dashboard`, Icon: LayoutDashboardIcon },
+    { id: "missions", label: gt`Studio`, Icon: OrbitIcon },
     { id: "gallery", label: gt`Add-ons`, Icon: PuzzleIcon },
     { id: "community", label: gt`Community`, Icon: GlobeIcon },
   ] as const;
-  const activeView = community ? "community" : gallery ? "gallery" : "dashboard";
+  const activeView = studio
+    ? "missions"
+    : community
+      ? "community"
+      : gallery
+        ? "gallery"
+        : "dashboard";
   const content = (
     <SidebarInset
       {...workspaceAreaProps("dashboard", 1, gt`Dashboard`)}
@@ -108,7 +124,11 @@ export function DashboardSession({
         className="@container scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         <div className="mx-auto w-full max-w-[1180px] space-y-5 px-4 py-5 @2xl:px-8 @2xl:py-8">
-          {community ? (
+          {studio ? (
+            <Suspense fallback={<p role="status">{gt`Opening Studio…`}</p>}>
+              <StudioPage space={space} section={studio} surface={surface} />
+            </Suspense>
+          ) : community ? (
             <CommunityGallery key={revision} space={space} />
           ) : gallery ? (
             <AddonGallery space={space} />

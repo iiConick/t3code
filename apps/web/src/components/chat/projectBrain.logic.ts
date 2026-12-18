@@ -9,7 +9,7 @@ import {
 } from "@t3tools/contracts";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 
-export type BrainTab = "notes" | "tray" | "review" | "storage" | "pins";
+export type BrainTab = "notes" | "tray" | "review" | "storage" | "pins" | "history" | "sync";
 export type BrainClip = Extract<BrainItem, { kind: "clip" }>;
 
 export function librarianModel(

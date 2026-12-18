@@ -1,3 +1,6 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { inspectSurface } from "../studio/studioRoute";
 import { useGT } from "gt-react";
 import { LayoutDashboardIcon, PuzzleIcon } from "lucide-react";
 import { cn } from "../../lib/utils";
@@ -13,6 +16,18 @@ export function SidebarDashboardShortcut({
 }) {
   const gt = useGT();
   const label = gt`Browse add-ons`;
+  const navigate = useNavigate();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the opt-in component picker alongside the global dashboard shortcut
+  useEffect(() => {
+    function inspect(event: MouseEvent) {
+      if (!event.altKey || event.defaultPrevented || !(event.target instanceof Element)) return;
+      event.preventDefault();
+      const surface = inspectSurface(event.target, window.location.pathname);
+      void navigate({ to: "/dashboard", search: { view: "improve", surface } });
+    }
+    document.addEventListener("contextmenu", inspect, true);
+    return () => document.removeEventListener("contextmenu", inspect, true);
+  }, [navigate]);
   return (
     <div className="flex items-center gap-1 not-pointer-fine:mt-5">
       <button

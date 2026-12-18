@@ -2,12 +2,22 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
+import * as NodeTimersPromises from "node:timers/promises";
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   BRAIN_NOTE_LIMIT,
   BRAIN_PIN_LIMIT,
   BRAIN_TRAY_LIMIT,
   BrainSettings,
+  StudioMission,
+  StudioMissionId,
+  type StudioMissionInput,
+  type BrainSyncInput,
+  type BrainSyncResult,
+  type BrainSyncSnapshot,
+  type BrainSyncSummary,
   ProjectBrainError,
   type BrainConnection,
   type BrainLibrary,
@@ -16,6 +26,9 @@ import {
   type BrainTray,
   type ProjectBrainInput,
 } from "@t3tools/contracts";
+
+import type { SkillRoots } from "./skillFiles.ts";
+import { availableSkills, installSkills, isSnapshotId, validateSnapshot } from "./brainSync.ts";
 
 const fail = (detail: string): never => {
   throw new ProjectBrainError({ detail });
@@ -85,7 +98,13 @@ async function read(path: string, limit: number) {
   const handle = await NodeFSP.open(path, "r");
   try {
     const current = await handle.stat();
-    if (current.ino !== info.ino || current.dev !== info.dev || current.size !== info.size)
+    if (
+      !current.isFile() ||
+      current.nlink !== 1 ||
+      current.ino !== info.ino ||
+      current.dev !== info.dev ||
+      current.size !== info.size
+    )
       fail(changed);
     const bytes = Buffer.alloc(info.size);
     let offset = 0;
@@ -102,13 +121,41 @@ async function read(path: string, limit: number) {
   }
 }
 
+// Windows can briefly lock a new file. Recheck the original on every attempt.
+async function changeRevision(
+  path: string,
+  revision: string,
+  limit: number,
+  operation: () => Promise<void>,
+) {
+  return withLockRetry(async () => {
+    if ((await read(path, limit))?.revision !== revision) return fail(changed);
+    await operation();
+  });
+}
+
+async function withLockRetry(operation: () => Promise<void>) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await operation();
+    } catch (cause) {
+      if (
+        NodePath.sep !== "\\" ||
+        attempt >= 10 ||
+        !["EPERM", "EACCES", "EBUSY"].some((code) => isCode(cause, code))
+      )
+        throw cause;
+      await NodeTimersPromises.setTimeout(75);
+    }
+  }
+}
+
 async function write(path: string, body: string, revision: string | null, limit: number) {
   const temporary = NodePath.join(NodePath.dirname(path), "." + NodeCrypto.randomUUID() + ".tmp");
   await NodeFSP.writeFile(temporary, body, { flag: "wx", mode: 0o600 });
   try {
     if (revision !== null) {
-      if ((await read(path, limit))?.revision !== revision) fail(changed);
-      await NodeFSP.rename(temporary, path);
+      await changeRevision(path, revision, limit, () => NodeFSP.rename(temporary, path));
     } else {
       await NodeFSP.link(temporary, path).catch(async (e: unknown) => {
         if (["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV"].some((code) => isCode(e, code))) {
@@ -121,7 +168,7 @@ async function write(path: string, body: string, revision: string | null, limit:
       fail("That note already exists. Open it to edit or choose another name.");
     throw e;
   } finally {
-    await NodeFSP.unlink(temporary).catch(() => undefined);
+    await withLockRetry(() => NodeFSP.unlink(temporary)).catch(() => undefined);
   }
 }
 
@@ -234,7 +281,199 @@ function validateTray(tray: BrainTray) {
   }
 }
 
-type Change = Exclude<ProjectBrainInput, { action: "status" | "load" | "review" | "clip" }>;
+const MISSION_BYTES = 768_000;
+const isMissionId = Schema.is(StudioMissionId);
+const isMission = Schema.is(StudioMission);
+const decodeBrief = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      ...StudioMission.fields,
+      projectId: Schema.String,
+      updated: Schema.String,
+    }),
+  ),
+);
+
+async function missionRegistry(stateDir: string, projectId: string, input: StudioMissionInput) {
+  const id =
+    input.action === "missionSave"
+      ? input.mission.id
+      : input.action === "missionRemove"
+        ? input.id
+        : null;
+  if (input.projectId !== projectId || (id !== null && !isMissionId(id)))
+    return fail("Invalid mission or project.");
+  if (input.action === "missionSave") {
+    const mission = input.mission;
+    if (
+      !isMission(mission) ||
+      !mission.goal.trim() ||
+      !mission.steps.length ||
+      mission.steps.some(
+        (s) =>
+          !s.title.trim() ||
+          !s.phase.trim() ||
+          (s.task !== "" && (s.thread !== "" || s.phase !== "ready" || !s.task.trim())),
+      )
+    )
+      return fail("Share instructions only for ready steps without a chat.");
+  }
+  const root = await directory(
+    stateDir,
+    ["studio-missions", digest(projectId).slice(0, 20)],
+    input.action === "missionSave",
+  );
+  if (!root) return [];
+  const list: Array<{ id: string; goal: string; updated: string }> = [];
+  let target: { path: string; revision: string } | null = null;
+  let count = 0;
+  for await (const entry of await NodeFSP.opendir(root)) {
+    if (!entry.name.endsWith(".json") || !isMissionId(entry.name.slice(0, -5))) continue;
+    if (++count > 32) return fail("Too many local mission briefs.");
+    const path = NodePath.join(root, entry.name);
+    const file = await read(path, MISSION_BYTES);
+    if (!file) continue;
+    const record = Option.getOrUndefined(decodeBrief(file.body));
+    if (
+      !record ||
+      record.id + ".json" !== entry.name ||
+      record.projectId !== projectId ||
+      !Option.exists(
+        DateTime.make(record.updated),
+        (time) => DateTime.formatIso(time) === record.updated,
+      )
+    )
+      return fail("An invalid local mission brief needs attention.");
+    if (record.id === id) target = { path, revision: file.revision };
+    else list.push({ id: record.id, goal: record.goal, updated: record.updated });
+  }
+  if (input.action === "missionRemove" && target) {
+    const { path, revision } = target;
+    await changeRevision(path, revision, MISSION_BYTES, () => NodeFSP.unlink(path));
+  }
+  if (input.action === "missionSave") {
+    if (list.length >= 32)
+      return fail("Remove an older brief before sharing another. This project has 32 briefs.");
+    const mission = input.mission;
+    const summary = {
+      id: mission.id,
+      updated: DateTime.formatIso(DateTime.nowUnsafe()),
+      goal: mission.goal,
+    };
+    const steps = mission.steps.map(({ title, thread, phase, task }) => ({
+      title,
+      thread,
+      phase,
+      task,
+    }));
+    const body = JSON.stringify({ projectId, ...summary, steps });
+    if (Buffer.byteLength(body) > MISSION_BYTES) return fail("Shorten the shared brief.");
+    await write(
+      NodePath.join(root, mission.id + ".json"),
+      body,
+      target?.revision ?? null,
+      MISSION_BYTES,
+    );
+    list.push(summary);
+  }
+  return list.sort((a, b) => b.updated.localeCompare(a.updated));
+}
+
+const SNAPSHOT_BYTES = 3_100_000;
+async function openSnapshot(folder: string, id: string) {
+  if (!isSnapshotId(id)) return fail("Invalid snapshot ID.");
+  const entry = await read(NodePath.join(folder, id + ".json"), SNAPSHOT_BYTES);
+  if (!entry) return fail("This snapshot is no longer available. Refresh and try again.");
+  const value = validateSnapshot(JSON.parse(entry.body));
+  if (value.id !== id) return fail("The snapshot ID has changed.");
+  return { value, revision: entry.revision };
+}
+
+function summary(
+  { id, label, skills, data, updated }: BrainSyncSnapshot,
+  revision: string,
+): BrainSyncSummary {
+  return { id, label, updated, revision, skillCount: skills.length, hasData: Boolean(data) };
+}
+
+async function snapshots(
+  folder: string | null,
+): Promise<{ snapshots: BrainSyncSummary[]; skipped: number }> {
+  const entries: BrainSyncSummary[] = [];
+  let skipped = 0;
+  if (folder) {
+    let files = 0;
+    for await (const file of await NodeFSP.opendir(folder)) {
+      if (++files > 256) {
+        skipped++;
+        break;
+      }
+      if (!file.name.endsWith(".json") || file.name.startsWith(".")) continue;
+      if (entries.length + skipped >= 64) {
+        skipped++;
+        continue;
+      }
+      try {
+        const { value, revision } = await openSnapshot(folder, file.name.slice(0, -5));
+        entries.push(summary(value, revision));
+      } catch {
+        skipped++;
+      }
+    }
+  }
+  return { snapshots: entries.sort((a, b) => b.updated.localeCompare(a.updated)), skipped };
+}
+
+async function syncNotebook(
+  root: string,
+  input: Exclude<BrainSyncInput, { action: "syncSkills" }>,
+  roots: SkillRoots,
+): Promise<BrainSyncResult> {
+  const existing = await directory(root, ["Snapshots"], false);
+  if (input.action === "syncList") return { action: "sync", ...(await snapshots(existing)) };
+  if (input.action === "syncPublish") {
+    // Each host publishes a new file. The sync client never needs to resolve two edits to the same index.
+    const value = validateSnapshot({
+      format: "t3-project-snapshot",
+      version: 1,
+      id: NodeCrypto.randomUUID(),
+      label: input.label.trim(),
+      updated: DateTime.formatIso(DateTime.nowUnsafe()),
+      data: input.data,
+      skills: input.skills,
+    });
+    const body = JSON.stringify(value);
+    if (Buffer.byteLength(body) > SNAPSHOT_BYTES)
+      return fail("This snapshot is too large. Choose fewer items.");
+    const current = await snapshots(existing);
+    if (current.snapshots.length >= 32 || current.skipped + current.snapshots.length >= 64)
+      return fail("Remove an older snapshot or check the shared folder before publishing another.");
+    const folder = existing ?? (await directory(root, ["Snapshots"], true));
+    if (!folder) return fail(disconnected);
+    await write(NodePath.join(folder, value.id + ".json"), body, null, SNAPSHOT_BYTES);
+    current.snapshots.unshift(summary(value, digest(body)));
+    return { action: "sync", ...current };
+  }
+  if (!existing) return fail("Refresh the snapshot list and try again.");
+  const { value, revision } = await openSnapshot(existing, input.id);
+  if (revision !== input.revision)
+    return fail("This snapshot changed. Refresh the list and review it again.");
+  if (input.action === "syncOpen") {
+    const { id, label, updated, data, skills } = value;
+    return { action: "snapshot", id, label, updated, data, skills, revision };
+  }
+  if (input.action === "syncInstall") return installSkills(roots, value, input.selected);
+  const path = NodePath.join(existing, value.id + ".json");
+  await changeRevision(path, revision, SNAPSHOT_BYTES, () => NodeFSP.unlink(path));
+  return { action: "sync", ...(await snapshots(existing)) };
+}
+
+type Change = Exclude<
+  ProjectBrainInput,
+  | StudioMissionInput
+  | BrainSyncInput
+  | { action: "status" | "load" | "review" | "clip" | "history" }
+>;
 const saving = new Map<string, Promise<void>>();
 export function projectBrainFiles(stateDir: string, projectId: string) {
   // An opaque, stable key keeps the vault separate from git checkouts and untrusted project titles.
@@ -259,7 +498,7 @@ export function projectBrainFiles(stateDir: string, projectId: string) {
       : connection.existing
         ? connection.folder
         : NodePath.join(connection.folder, "T3 Brain", key);
-  async function resolve(connection: BrainConnection, create: boolean) {
+  async function resolve(connection: BrainConnection, create: boolean, requireNotebook = false) {
     if (connection.kind === "local")
       return (await local(create)) ? directory(home, ["library"], create) : null;
     const base = connection.folder;
@@ -277,17 +516,16 @@ export function projectBrainFiles(stateDir: string, projectId: string) {
       NodePath.relative(base, await NodeFSP.realpath(base)) !== ""
     )
       return fail(disconnected);
-    if (connection.existing) {
-      const guide = await read(NodePath.join(base, "README.md"), 4096);
+    const result = connection.existing ? base : await directory(base, ["T3 Brain", key], create);
+    if (!result) return fail(disconnected);
+    if (connection.existing || requireNotebook) {
+      const guide = await read(NodePath.join(result, "README.md"), 4096);
       if (
         !guide?.body.startsWith("# T3 project memory") ||
-        !(await directory(base, ["Notes"], false))
+        !(await directory(result, ["Notes"], false))
       )
         return fail("Select a T3 memory folder containing its README.md and Notes folder.");
-      return base;
     }
-    const result = await directory(base, ["T3 Brain", key], create);
-    if (!result) return fail(disconnected);
     return result;
   }
   async function load(): Promise<BrainLibrary> {
@@ -561,5 +799,19 @@ export function projectBrainFiles(stateDir: string, projectId: string) {
       await persist(value, next, version);
       return load();
     });
-  return { load, status, update, append };
+  const missions = (input: StudioMissionInput) =>
+    locked(() => missionRegistry(stateDir, projectId, input));
+  const sync = (input: BrainSyncInput, roots: SkillRoots) =>
+    locked(async (): Promise<BrainSyncResult> => {
+      if (input.projectId !== projectId) return fail("Open the selected project first.");
+      if (input.action === "syncSkills") return availableSkills(roots);
+      const { value, version } = await settings();
+      if ("version" in input && input.version !== version) return fail(changed);
+      if (value.connection.kind === "local")
+        return fail("Connect a private folder in Brain → Storage first.");
+      const root = await resolve(value.connection, false, true);
+      if (!root) return fail(disconnected);
+      return syncNotebook(root, input, roots);
+    });
+  return { load, status, update, append, missions, sync };
 }

@@ -2976,7 +2976,23 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   const productName = communityRelease ? "iiConick Code" : "T3 Code";
   // Missing publish config infers a GitHub feed from tokens; staging has no repository, so manifest generation would crash.
   buildConfig.publish = null;
-  if (!communityRelease && !isDesktopPreviewVersion(version)) {
+  if (
+    communityRelease &&
+    !isDesktopPreviewVersion(version) &&
+    updateChannel === "latest" &&
+    ((platform === "win" && target === "nsis" && arch === "x64") ||
+      (platform === "linux" && target === "AppImage" && (arch === "x64" || arch === "arm64")))
+  ) {
+    // The release job creates stable*.yml after the smoke-tested assets get their public names.
+    buildConfig.publish = [
+      {
+        provider: "generic",
+        url: "https://github.com/iiConick/t3code/releases/latest/download/",
+        channel: "stable",
+        useMultipleRangeRequest: false,
+      },
+    ];
+  } else if (!communityRelease && !isDesktopPreviewVersion(version)) {
     const publishConfig = yield* resolveGitHubPublishConfig(updateChannel);
     if (publishConfig) {
       buildConfig.publish = [publishConfig];
@@ -3093,7 +3109,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       },
     };
     // electron-updater replaces an installed AppImage in place only when its name has no x.y.z version.
-    if (buildConfig.publish) {
+    if (!communityRelease && buildConfig.publish) {
       buildConfig.appImage = {
         artifactName:
           updateChannel === "nightly" ? "T3-Code-Nightly-${arch}.${ext}" : "T3-Code-${arch}.${ext}",

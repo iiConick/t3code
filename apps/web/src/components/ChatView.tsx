@@ -3592,6 +3592,7 @@ export default function ChatView(props: ChatViewProps) {
     setThreadError,
   });
   const brain = useProjectBrain({
+    providers: providerInstanceEntries,
     project:
       !embedded && !backgroundThread && activeProject && !activeProjectIsScratch
         ? activeProjectRef

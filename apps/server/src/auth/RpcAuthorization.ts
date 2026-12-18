@@ -212,7 +212,6 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.workspaceTaskFolder]: AuthFilesystemReadScope,
   [WS_METHODS.filesystemGetMetadata]: AuthFilesystemReadScope,
   [WS_METHODS.skillStudio]: AuthOrchestrationOperateScope,
-  [WS_METHODS.projectBrain]: AuthOrchestrationOperateScope,
   [WS_METHODS.agentSessionsScan]: AuthOrchestrationReadScope,
   [WS_METHODS.agentSessionsImport]: AuthOrchestrationOperateScope,
   [WS_METHODS.assetsCreateUrl]: AuthOrchestrationReadScope,
@@ -351,21 +350,6 @@ const requiredScopesForRpcCall = (
       (resource._tag === "native-app-icon" && resource.app._tag === "app-path")
         ? AuthFilesystemReadScope
         : AuthOrchestrationReadScope,
-    ];
-  }
-  if (method === WS_METHODS.projectBrain) {
-    const action =
-      typeof payload === "object" && payload !== null && "action" in payload
-        ? payload.action
-        : undefined;
-    return [
-      AuthOrchestrationReadScope,
-      AuthOrchestrationOperateScope,
-      AuthFilesystemReadScope,
-      ...(action === "review" ? [AuthProvidersManageScope] : []),
-      ...(action === "status" || action === "load" || action === "review"
-        ? []
-        : [AuthFilesystemWriteScope]),
     ];
   }
   if (method === WS_METHODS.skillStudio) {

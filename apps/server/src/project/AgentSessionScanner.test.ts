@@ -1067,6 +1067,149 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
     );
   });
 
+  describe("readHistory", () => {
+    it.effect(
+      "recovers an omitted middle from a staged Codex import, with search and cache bound to the original session",
+      () =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const nowMs = Date.parse("2026-08-24T12:00:00.000Z");
+          yield* TestClock.setTime(nowMs);
+          const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
+          const codexHomePath = yield* makeTempDir("t3code-codex-home-");
+          const workspace = yield* makeTempDir("t3code-workspace-");
+          const id = "019a5f00-0000-7000-8000-00000000000c";
+          const threadId = ThreadId.make("import:codex:" + id);
+          const filePath = path.join(
+            codexHomePath,
+            "sessions",
+            "2026",
+            "08",
+            "20",
+            "rollout-" + id + ".jsonl.zst",
+          );
+          const contents = [
+            encodeTranscriptRecord({ type: "session_meta", payload: { id, cwd: workspace } }),
+            encodeTranscriptRecord({
+              type: "event_msg",
+              payload: { type: "user_message", message: "Question" },
+            }),
+            encodeTranscriptRecord({
+              type: "response_item",
+              payload: {
+                type: "message",
+                role: "user",
+                content: [{ type: "input_text", text: "Question" }],
+              },
+            }),
+            encodeTranscriptRecord({
+              type: "response_item",
+              payload: { type: "function_call_output", output: "Never show raw output" },
+            }),
+            ...Array.from({ length: 204 }, (_, i) =>
+              encodeTranscriptRecord({
+                type: "response_item",
+                payload: {
+                  type: "message",
+                  role: "assistant",
+                  content: [{ type: "output_text", text: "Reply " + i }],
+                },
+              }),
+            ),
+          ].join("\n");
+          yield* writeCompressedTranscript({ filePath, contents, mtimeMs: nowMs });
+          const input = { claudeHomePath, codexHomePath, workspaceRoot: workspace };
+          const [outcome] = yield* runRecentThreadOutcomes(input);
+          if (outcome?._tag !== "Importable")
+            return yield* Effect.die("expected an importable transcript");
+          expect(outcome.thread.messages).toHaveLength(200);
+          expect(outcome.thread.omittedMessageCount).toBe(5);
+          const recovered = yield* Effect.gen(function* () {
+            const scanner = yield* AgentSessionScanner.AgentSessionScanner;
+            expect(yield* scanner.readHistory(ThreadId.make("import:codex:other"))).toBeNull();
+            const result = yield* scanner.readHistory(threadId);
+            expect((yield* scanner.readHistory(threadId))?.messages).toBe(result?.messages);
+            yield* writeCompressedTranscript({
+              filePath,
+              contents: contents.replace(id, "other"),
+              mtimeMs: nowMs + 2000,
+            });
+            expect(yield* scanner.readHistory(threadId)).toBeNull();
+            return result;
+          }).pipe(
+            Effect.provide(
+              layerScannerTest({
+                ...input,
+                importedTranscripts: {
+                  cwd: workspace,
+                  sources: [
+                    {
+                      ...outcome.source,
+                      filePath: path.join(
+                        codexHomePath,
+                        "sessions",
+                        ".staging",
+                        "rollout-import.jsonl",
+                      ),
+                    },
+                  ],
+                },
+              }),
+            ),
+          );
+          expect(recovered?.messages).toHaveLength(205);
+          expect(recovered?.messages[1]?.text).toBe("Reply 0");
+        }),
+    );
+
+    it.effect("limits an appended rollout to the imported snapshot", () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const fs = yield* FileSystem.FileSystem;
+        const nowMs = Date.parse("2026-08-24T12:00:00.000Z");
+        yield* TestClock.setTime(nowMs);
+        const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
+        const codexHomePath = yield* makeTempDir("t3code-codex-home-");
+        const workspace = yield* makeTempDir("t3code-workspace-");
+        const filePath = path.join(
+          codexHomePath,
+          "sessions",
+          "2026",
+          "08",
+          "20",
+          "rollout-r1.jsonl",
+        );
+        const prompt = (message: string) =>
+          encodeTranscriptRecord({
+            type: "event_msg",
+            payload: { type: "user_message", message },
+          }) + "\n";
+        yield* writeTranscript({
+          filePath,
+          contents: codexRolloutLine(workspace) + prompt("First"),
+          mtimeMs: nowMs,
+        });
+        const input = { claudeHomePath, codexHomePath, workspaceRoot: workspace };
+        const [outcome] = yield* runRecentThreadOutcomes(input);
+        if (outcome?._tag !== "Importable")
+          return yield* Effect.die("expected an importable transcript");
+        yield* fs.writeFileString(filePath, prompt("Later"), { flag: "a" });
+        const history = yield* Effect.gen(function* () {
+          const scanner = yield* AgentSessionScanner.AgentSessionScanner;
+          return yield* scanner.readHistory(ThreadId.make("import:codex:r1"));
+        }).pipe(
+          Effect.provide(
+            layerScannerTest({
+              ...input,
+              importedTranscripts: { cwd: workspace, sources: [outcome.source] },
+            }),
+          ),
+        );
+        expect(history?.messages.map((m) => m.text)).toEqual(["First"]);
+      }),
+    );
+  });
+
   describe("recentThreads", () => {
     it.effect("imports Codex conversations stored only as zstd-compressed rollouts", () =>
       Effect.gen(function* () {

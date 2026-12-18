@@ -21,6 +21,7 @@ import { WS_METHODS } from "./rpc.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
+  [WS_METHODS.projectBrain]: AuthOrchestrationOperateScope,
   [WS_METHODS.addonGallery]: AuthOrchestrationReadScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.
@@ -146,6 +147,28 @@ export function clientRpcRequiredScopes(
   if (method === WS_METHODS.peerLinksPairLink && input !== undefined) {
     const held = mcpClientScopes(decodeLinkPairing(input).access);
     return [AuthAccessWriteScope, ...held];
+  }
+  if (method === WS_METHODS.projectBrain) {
+    const action =
+      typeof input === "object" && input !== null && "action" in input ? input.action : undefined;
+    if (action === "missionList") return [AuthOrchestrationReadScope, AuthFilesystemReadScope];
+    return [
+      AuthOrchestrationReadScope,
+      AuthOrchestrationOperateScope,
+      AuthFilesystemReadScope,
+      ...(action === "review" || action === "syncSkills" || action === "syncInstall"
+        ? [AuthProvidersManageScope]
+        : []),
+      ...(action === "status" ||
+      action === "load" ||
+      action === "history" ||
+      action === "review" ||
+      action === "syncList" ||
+      action === "syncOpen" ||
+      action === "syncSkills"
+        ? []
+        : [AuthFilesystemWriteScope]),
+    ];
   }
   if (method === WS_METHODS.addonGallery) {
     const list =

@@ -8,16 +8,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import type { ProviderInstanceEntry } from "../../providerInstances";
 import { useReplyReview, type ReplyReview } from "./useReplyReview";
 import { BotIcon, BrainIcon, LayersIcon, ListPlusIcon, PinIcon, XIcon } from "lucide-react";
 import { randomUUID } from "~/lib/utils";
 import { useGT } from "gt-react";
 import {
-  AuthOrchestrationReadScope,
-  AuthProvidersManageScope,
-  AuthFilesystemWriteScope,
-  AuthFilesystemReadScope,
-  AuthOrchestrationOperateScope,
   BRAIN_TRAY_LIMIT,
   WS_METHODS,
   type BrainStatus,
@@ -32,12 +29,12 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { connectionAtomRuntime } from "~/connection/runtime";
-import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastManager } from "../ui/toast";
 import {
+  resolveTray,
   estimatedTokens,
   pinnedContext,
   type BrainClip,
@@ -51,6 +48,8 @@ const brainCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
 });
 type Capture = (text: string, label: string, messageId?: MessageId) => void;
 interface Actions {
+  historyAvailable: boolean;
+  readTray: () => Promise<string>;
   open: (tab: BrainTab) => void;
   capture: Capture | null;
   dismiss: () => void;
@@ -71,22 +70,26 @@ export function useProjectBrain(input: {
   project: ScopedProjectRef | null;
   threadId: ThreadId | null;
   routeKey: string;
+  providers: readonly ProviderInstanceEntry[];
   newChat: boolean;
   finished: string | null;
 }) {
   const { project, routeKey, newChat, threadId } = input;
   const gt = useGT();
   const env = project?.environmentId ?? null;
-  const readChat = useEnvironmentScope(env, AuthOrchestrationReadScope);
-  const manage = useEnvironmentScope(env, AuthProvidersManageScope);
-  const read = useEnvironmentScope(env, AuthFilesystemReadScope);
-  const write = useEnvironmentScope(env, AuthFilesystemWriteScope);
-  const operate = useEnvironmentScope(env, AuthOrchestrationOperateScope);
+  const read = useAtomValue(brainCommand.permissionAtom(env, { action: "load" }));
+  const manage = useAtomValue(brainCommand.permissionAtom(env, { action: "review" }));
+  const write = useAtomValue(brainCommand.permissionAtom(env, { action: "save" }));
+  const readSkills = useAtomValue(brainCommand.permissionAtom(env, { action: "syncSkills" }));
+  const installSkills = useAtomValue(brainCommand.permissionAtom(env, { action: "syncInstall" }));
+  const historyAvailable = Boolean(
+    threadId?.startsWith("import:codex:") ||
+    input.providers.some(
+      (p) => p.driverKind === "codex" && threadId?.startsWith("import:" + p.instanceId + ":"),
+    ),
+  );
   const run = useAtomCommand(brainCommand, { reportFailure: false });
-  const key =
-    project && read && readChat && operate
-      ? JSON.stringify([env, project.projectId, routeKey])
-      : "";
+  const key = project && read ? JSON.stringify([env, project.projectId, routeKey, threadId]) : "";
   const [snapshot, setSnapshot] = useState<{ key: string; value: BrainStatus } | null>(null);
   const [opened, setOpened] = useState<{ key: string; tab: BrainTab } | null>(null);
   const [dismissed, setDismissed] = useState("");
@@ -160,7 +163,17 @@ export function useProjectBrain(input: {
   }
   const actions: Actions | null = key
     ? {
+        historyAvailable,
         open: (tab) => setOpened({ key, tab }),
+        readTray: async () => {
+          if (!project) throw new Error(gt`Open a project first`);
+          const result = await request({ action: "load", projectId: project.projectId });
+          if (result.action !== "library") throw new Error(gt`The tray could not be read.`);
+          const tray = resolveTray(result.library.tray, result.library.notes);
+          if (!tray.count || tray.missing || tray.overBudget)
+            throw new Error(gt`Check enabled items and missing notes in the tray first.`);
+          return tray.text;
+        },
         capture: write
           ? (text, label, messageId) => {
               void capture(text, label, messageId);
@@ -182,6 +195,7 @@ export function useProjectBrain(input: {
         ? {
             project,
             threadId,
+            historyAvailable,
             initial: opened.tab,
             follow: {
               ...review,
@@ -192,6 +206,8 @@ export function useProjectBrain(input: {
             },
             write,
             manage,
+            readSkills,
+            installSkills,
             request,
             close: () => setOpened(null),
             update: (value: BrainStatus) => setSnapshot({ key, value }),

@@ -390,6 +390,7 @@ const makeImporter = Effect.fn(function* (
               scan: Effect.succeed({ candidates: [], scannedAt: timestamp }),
               scanForImport: Effect.succeed({ candidates: [], scannedAt: timestamp, excluded: [] }),
               recentThreads: () => Stream.fromIterable(candidates),
+              readHistory: () => Effect.succeed(null),
             }),
           ),
           Layer.succeed(

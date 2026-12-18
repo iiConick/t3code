@@ -1,22 +1,22 @@
 # Packaging iiConick Code
 
-The [release workflow](../../.github/workflows/community-release.yml) runs on demand for `iiConick/t3code` on `main`. It stages a draft and has no automatic publishing step. Use a new stable version such as `1.0.1` with no prefix.
+Use the [release workflow](../../.github/workflows/community-release.yml) in `iiConick/t3code`. Pick a new stable version with three numeric components. The workflow builds Windows x64 and Linux x64 and ARM64 packages.
 
-## Before packaging
+## Review the source
 
-1. Run the changed-file checks from the [development runbook](00_development.md) against the last upstream or release commit. Check the gallery with `npm ci --ignore-scripts` and `node --test test/registry.test.mjs` inside `services/community-gallery`.
-2. Use a clean checkout. Keep local settings, API credentials, gallery storage and creator keys out of the repository. No production service secrets are needed to build a client.
-3. Push the reviewed commit to the fork’s `main` branch. Open **Actions → iiConick Code desktop release → Run workflow**. Confirm the displayed source SHA before publishing.
+1. Run `vp run check:changed` against the previous release or merge base. Run `npm ci --ignore-scripts` and `node --test test/registry.test.mjs` in `services/community-gallery`.
+2. Review the staged diff and confirm there are no local settings, credentials, creator keys, snapshots or other personal data. The build needs no production service secrets.
+3. Push the reviewed commit to the fork's `main` branch. Verify the remote commit before tagging. Update the README download links and the workflow release notes for the new version.
 
-## What runs
+## Choose a publication method
 
-The shared build sets `IICONICK_RELEASE=1`, `VITE_CHATGPT_DOT_NAME=Dot` and the fork's update repository. It aligns versions in the disposable build environment, builds the web, server and desktop bundles, and checks the release identity and gallery integration. Keep server source maps until the packager has checked native dependencies. The installer excludes them.
+- **Publish on success.** Push a tag in the form `iiconick-v2.0.0` pointing at the current main commit. The workflow checks that main still points at this commit. After packaging, launch checks and checksum verification it publishes the release as latest. Use an increasing version.
+- **Draft only.** Run **Actions → iiConick Code desktop release → Run workflow** on main with a version such as `2.0.1`. Inspect the resulting draft and publish it manually when ready. Reserve a unique version for each release.
 
-The Windows installer includes the matching Linux runtime for WSL. Native runners build Windows x64, macOS Apple silicon and Intel, plus Linux x64 and ARM64. Only the draft job can write release assets. It consumes the seven installers from this run without executing them, computes SHA-256 hashes and opens a draft tagged `iiconick-v<version>`. No signing keys are configured.
+## Check the packages and feed
 
-## Before publishing
+The workflow sets `IICONICK_RELEASE=1`, builds with the public gallery, and aligns package versions in a disposable checkout. It includes the matching WSL runtime on Windows. Native runners launch the app in a fresh profile, open a saved chat, then check Agent Studio and Community. Only the release job can write assets. It checks all five package sizes, generates three SHA-512 update manifests and a SHA-256 checksum list, and verifies GitHub's uploaded digests before publishing. The packages are unsigned.
 
-- Check the draft targets the reviewed SHA. Compare all file hashes against the manifest, verify the app identity, and open the app with a fresh profile.
-- Use **Dashboard → Community** to review an item and save a local copy. Restart the app and confirm that the card persists. Do not publish test data to the public gallery.
-- Add release notes with the supported platforms, limitations, and a link to the gallery. Publish the draft only after validation. Check the public release and download links while signed out.
-- Leave prior releases available for users who need to roll back. Do not replace files under an already published version.
+The Electron updater reads `stable.yml`, `stable-linux.yml` or `stable-linux-arm64.yml` from the latest release download URL. Each points to a versioned asset on this fork. Leave the release and filenames intact. Debian packages and unsupported installations use manual downloads.
+
+After publication, check the public release and download links, compare manifest URLs with the exact release assets, and test updates from an older supported build when available. Keep older versions available for rollback. If an upload check fails, inspect the draft and its assets before publishing.

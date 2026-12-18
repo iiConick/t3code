@@ -28,12 +28,16 @@ NodeAssert.deepEqual(
 );
 checkModules(NodePath.join(client, "assets"), ".js", [
   "t3-community-gallery.vercel.app",
+  "data-studio",
+  "syncPublish",
   "iiConick Code is an unofficial fork",
   "https://chatgpt.com/dots",
   "https://github.com/iiConick/t3code/releases/latest",
 ]);
 checkModules(server, ".mjs", [
   "addons.gallery",
+  "syncInstall",
+  "studio-missions",
   "Download iiConick Code updates from github.com/iiConick/t3code/releases.",
 ]);
 checkModules(desktop, ".cjs", [
@@ -41,7 +45,7 @@ checkModules(desktop, ".cjs", [
   "HOME:?}/.iiconick-code",
   "IICONICK_HOME",
   "io.github.iiconick.code",
-  "Download new versions from github.com/iiConick/t3code/releases.",
+  "Unexpected iiConick Code update manifest.",
 ]);
 console.log(
   "Verified iiConick desktop identity, gallery client, server methods and update guards.",

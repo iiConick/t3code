@@ -2093,6 +2093,26 @@ function OpenCommandPaletteDialog(props: {
     },
     {
       kind: "action",
+      value: "action:studio",
+      searchTerms: [
+        "agent",
+        "command center",
+        "missions",
+        "parallel",
+        "workflows",
+        "playground",
+        "research",
+        "pup",
+        "apps",
+      ],
+      title: gt`Open Agent Studio`,
+      icon: <LayoutDashboardIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/dashboard", search: { view: "missions" } });
+      },
+    },
+    {
+      kind: "action",
       value: "action:addons",
       searchTerms: [
         "gallery",

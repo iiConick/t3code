@@ -1,7 +1,9 @@
 name: iiConick Code desktop release
-run-name: iiConick Code ${{ inputs.version }} from ${{ github.sha }}
+run-name: iiConick Code ${{ inputs.version || github.ref_name }} from ${{ github.sha }}
 
 on:
+  push:
+    tags: ["iiconick-v*"]
   workflow_dispatch:
     inputs:
       version:
@@ -13,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: iiconick-release-${{ inputs.version }}
+  group: iiconick-release-${{ inputs.version || github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -29,16 +31,28 @@ env:
 
 jobs:
   bundle:
-    if: github.repository == 'iiConick/t3code' && github.ref == 'refs/heads/main'
+    if: github.repository == 'iiConick/t3code' && (github.ref == 'refs/heads/main' || github.event_name == 'push')
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Verify release version
+      - name: Verify version and source
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$APP_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            APP_VERSION="${GITHUB_REF_NAME#iiconick-v}"
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          fi
+          [[ "$APP_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
       - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         with:
           node-version-file: package.json
@@ -56,7 +70,7 @@ jobs:
           IICONICK_RELEASE: "0"
         run: |
           vp run --filter @t3tools/desktop ensure:electron
-          vp test run --maxWorkers=2 apps/server/src/cli/update.test.ts apps/desktop/src/app/DesktopCliCommand.test.ts apps/desktop/src/updates/DesktopUpdates.test.ts apps/desktop/src/backend/DesktopBackendConfiguration.test.ts apps/desktop/src/wsl/DesktopWslEnvironment.test.ts apps/desktop/src/app/DesktopCliShim.test.ts
+          vp test run --maxWorkers=2 apps/server/src/cli/update.test.ts apps/desktop/src/app/DesktopCliCommand.test.ts apps/desktop/src/updates/DesktopUpdates.test.ts apps/desktop/src/updates/communityFeed.test.ts apps/desktop/src/backend/DesktopBackendConfiguration.test.ts apps/desktop/src/wsl/DesktopWslEnvironment.test.ts apps/desktop/src/app/DesktopCliShim.test.ts
       - name: Compile shared web, server and desktop bundles
         env:
           NODE_OPTIONS: --max-old-space-size=8704
@@ -95,6 +109,8 @@ jobs:
 
   package:
     needs: bundle
+    env:
+      APP_VERSION: ${{ needs.bundle.outputs.version }}
     name: Package ${{ matrix.os }} ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -103,8 +119,7 @@ jobs:
       matrix:
         include:
           - { runner: windows-2025, os: windows, platform: win, arch: x64, target: nsis }
-          - { runner: macos-26, os: macos, platform: mac, arch: arm64, target: dmg }
-          - { runner: macos-26-intel, os: macos, platform: mac, arch: x64, target: dmg }
+
           - { runner: ubuntu-24.04, os: linux, platform: linux, arch: x64, target: AppImage }
           - { runner: ubuntu-24.04-arm, os: linux, platform: linux, arch: arm64, target: AppImage }
     steps:
@@ -197,9 +212,11 @@ jobs:
           compression-level: 0
           retention-days: 4
 
-  draft:
-    needs: package
-    if: github.repository == 'iiConick/t3code' && github.ref == 'refs/heads/main'
+  release:
+    needs: [bundle, package]
+    env:
+      APP_VERSION: ${{ needs.bundle.outputs.version }}
+    if: github.repository == 'iiConick/t3code' && (github.ref == 'refs/heads/main' || github.event_name == 'push')
     permissions:
       contents: write
       actions: read
@@ -212,21 +229,56 @@ jobs:
           pattern: installers-*
           merge-multiple: true
           path: downloads
-      - name: Check complete set and stage a draft for manual verification
+      - name: Verify downloads and publish only a tagged build
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: downloads
         run: |
           set -euo pipefail
           base="iiConick-Code-$APP_VERSION"
-          files=("$base-windows-x64.exe" "$base-macos-arm64.dmg" "$base-macos-x64.dmg"
-                 "$base-linux-arm64.AppImage" "$base-linux-arm64.deb" "$base-linux-x64.AppImage" "$base-linux-x64.deb")
+          files=("$base-windows-x64.exe" "$base-linux-arm64.AppImage" "$base-linux-arm64.deb" "$base-linux-x64.AppImage" "$base-linux-x64.deb")
           for file in "${files[@]}"; do
             [[ -f "$file" && ! -L "$file" && $(stat -c %s "$file") -gt 50000000 ]]
           done
+          tag="iiconick-v$APP_VERSION"
+          feed() {
+            local url="https://github.com/iiConick/t3code/releases/download/$tag/$1"
+            local digest
+            digest="$(openssl dgst -sha512 -binary "$1" | openssl base64 -A)"
+            jq -n --arg v "$APP_VERSION" --arg url "$url" --arg sha "$digest" \
+              --argjson bytes "$(stat -c %s "$1")" --arg date "$(date -u +%FT%TZ)" \
+              '{version:$v,files:[{url:$url,sha512:$sha,size:$bytes}],path:$url,sha512:$sha,releaseDate:$date}' > "$2"
+            jq -e '.files[0].size > 50000000 and (.sha512 | length == 88)' "$2"
+          }
+          feed "$base-windows-x64.exe" stable.yml
+          feed "$base-linux-x64.AppImage" stable-linux.yml
+          feed "$base-linux-arm64.AppImage" stable-linux-arm64.yml
+          files+=(stable.yml stable-linux.yml stable-linux-arm64.yml)
           sha256sum "${files[@]}" > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
-          gh release create "iiconick-v$APP_VERSION" --draft --repo "$GITHUB_REPOSITORY" \
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          ## iiConick Code
+          - Open **Dashboard → Studio** to plan missions, compare worktrees, save workflows, review Pup briefs, run blind comparisons, track experiments, make interactive apps and propose changes to the fork.
+          - Open **Brain → History** in a supported Codex import to search older messages.
+          - In **Brain → Storage**, connect your private synced notebook. Use **Brain → Sync** to review and move dashboards, add-ons, workflows and skills between devices. Keep your snapshot folder private.
+          - Includes the built-in public Community gallery. Only share content you intend to make public.
+
+          ### Install or upgrade
+          Windows x64 users should run the .exe. On Linux choose the matching AppImage or Debian package. The packages are unsigned. Check the SHA-256 digest against SHA256SUMS.txt before installing.
+
+          Version 1.0.0 needs a manual install once. From 2.0.0, Windows and AppImage installations can check this fork for future updates and install with your confirmation. Debian packages use manual updates. The stable*.yml files are for the updater. The packaged app uses ~/.iiconick-code by default. Other profiles and chats stay on their original devices.
+          NOTES
+          gh release create "$tag" --draft --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "iiConick Code $APP_VERSION" \
-            --notes "Unpublished build from $GITHUB_SHA. Review the unsigned installers before publication." \
-            "${files[@]}" SHA256SUMS.txt
+            --notes-file "$RUNNER_TEMP/notes.md" "${files[@]}" SHA256SUMS.txt
+          id="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft == true and .tag_name == \"$tag\") | .id")"
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" > "$RUNNER_TEMP/release.json"
+          for file in "${files[@]}" SHA256SUMS.txt; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            jq -e --arg name "$file" --arg expected "$digest" \
+              'any(.assets[]; .name==$name and .state=="uploaded" and .digest==$expected)' "$RUNNER_TEMP/release.json"
+          done
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=true --jq .html_url
+          fi
