@@ -14,28 +14,29 @@
 
 **Independent, unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code).** This project is not affiliated with, endorsed by or maintained by T3 Tools, Inc.
 
-## First five minutes
+## Download iiConick Code 1.0.0
 
-1. Open the [latest release](https://github.com/iiConick/t3code/releases/latest) and download the file for your computer from **Assets**. GitHub's source archives are for developers.
-2. Open the app. Choose **Start without an agent** to explore, or connect an [agent you already use](./docs/user/install.md#providers). You supply your own accounts and usage allowances.
-3. Open **Dashboard → Community**. Try **Evidence map** or **Prompt tune-up**. Review the full text and choose **Add to dashboard**.
-4. Edit your copy or select **Use in chat**. The app prepares a draft for you to review and send.
+| Computer                     | Download                                                                                                                                                                                                                                               | How to open                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| Windows · Intel or AMD (x64) | [Windows installer](https://github.com/iiConick/t3code/releases/download/iiconick-v1.0.0/iiConick-Code-1.0.0-windows-x64.exe)                                                                                                                          | Run the installer.                                       |
+| Linux · Intel or AMD (x64)   | [AppImage](https://github.com/iiConick/t3code/releases/download/iiconick-v1.0.0/iiConick-Code-1.0.0-linux-x64.AppImage) · [Debian package](https://github.com/iiConick/t3code/releases/download/iiconick-v1.0.0/iiConick-Code-1.0.0-linux-x64.deb)     | Mark the AppImage executable or install the `.deb` file. |
+| Linux · ARM64                | [AppImage](https://github.com/iiConick/t3code/releases/download/iiconick-v1.0.0/iiConick-Code-1.0.0-linux-arm64.AppImage) · [Debian package](https://github.com/iiConick/t3code/releases/download/iiconick-v1.0.0/iiConick-Code-1.0.0-linux-arm64.deb) | Choose the ARM64 package that fits your distribution.    |
 
-| Computer              | Download                                    | Open                                                               |
-| --------------------- | ------------------------------------------- | ------------------------------------------------------------------ |
-| Windows, Intel or AMD | `windows-x64.exe`                           | Run the installer.                                                 |
-| Mac, Apple silicon    | `macos-arm64.dmg`                           | Open the disk image and drag the app into Applications.            |
-| Mac, Intel            | `macos-x64.dmg`                             | Open the disk image and drag the app into Applications.            |
-| Linux, Intel or AMD   | `linux-x64.AppImage` or `linux-x64.deb`     | Mark the AppImage executable, or use the Debian package installer. |
-| Linux, ARM64          | `linux-arm64.AppImage` or `linux-arm64.deb` | Use the matching ARM64 package.                                    |
+These builds are unsigned. Windows may warn or block installation. To verify a download, compare its SHA-256 hash with [SHA256SUMS.txt](https://github.com/iiConick/t3code/releases/download/iiconick-v1.0.0/SHA256SUMS.txt) using `Get-FileHash` on Windows or `sha256sum` on Linux.
 
-These are community builds without publisher certificates or Apple notarization. Your operating system may warn or block them. Compare your file with `SHA256SUMS.txt` from the same release using `Get-FileHash` on Windows, `shasum -a 256` on macOS or `sha256sum` on Linux. The checksum verifies the download against the release. It does not establish publisher identity.
+There is no macOS installer for this version. The [release page](https://github.com/iiConick/t3code/releases/tag/iiconick-v1.0.0) includes source archives for developers.
+
+## Try the community gallery
+
+1. Open the app. Choose **Start without an agent** to explore, or connect an [agent you already use](./docs/user/install.md#providers). You supply your own accounts and usage allowances.
+2. Open **Dashboard → Community**. Try **Evidence map** or **Prompt tune-up**. Review the full text and choose **Add to dashboard**.
+3. Edit your copy or select **Use in chat**. The app prepares a draft for you to review and send.
 
 ## What you can customize
 
 - **[Dashboards](./docs/user/dashboard.md)** · Build separate layouts for research, engineering and other projects. Move, resize, import and export cards.
 - **[Skill Studio](./docs/user/composer.md)** · Turn a highlighted prompt or response into a reusable skill. Review and edit the result before saving.
-- **[Project Brain and Context Tray](./docs/user/project-brain.md)** · Keep notes in ordinary files. Choose a local or synced folder and preview which context to include in a request.
+- **[Second Brain and Context Tray](./docs/user/project-brain.md)** · Keep notes in ordinary files. Choose a local or synced folder and preview which context to include in a request.
 - **[Community gallery](./docs/user/community-gallery.md)** · Share skills and checklists across installations. Anyone can preview a listing on the web. Saving an add-on copies text and does not start an agent.
 - **[Project and thread organization](./docs/user/thread-sidebar.md)** · Group projects, bring in [existing agent sessions](./docs/user/welcome-page.md) and use the optional ChatGPT Dot shortcut with your own account.
 
