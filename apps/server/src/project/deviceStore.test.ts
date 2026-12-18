@@ -54,6 +54,10 @@ it("protects data, detects tampering and handles delayed delivery and reconnect"
     files.find((n) => n.endsWith(".blob"))!,
   );
   const content = await NodeFSP.readFile(blob);
+  const alias = NodePath.join(t.folder, "linked-blob");
+  await NodeFSP.link(blob, alias);
+  await expect(first.io.read(first.io.list("chat")[0]!)).rejects.toThrow();
+  await NodeFSP.unlink(alias);
   const other = await startPass(t.right, b);
   const entry = other.io.list("chat")[0]!;
   await NodeFSP.unlink(blob);

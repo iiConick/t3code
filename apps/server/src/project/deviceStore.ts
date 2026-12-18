@@ -72,7 +72,7 @@ const maxBody = 32 * 1024 * 1024;
 const maxState = 96 * 1024 * 1024;
 const missing = (e: unknown) => e instanceof Error && "code" in e && e.code === "ENOENT";
 const stat = (path: string) =>
-  NodeFSP.lstat(path).catch((error: unknown) => {
+  NodeFSP.lstat(path, { bigint: true }).catch((error: unknown) => {
     if (missing(error)) return null;
     throw error;
   });
@@ -92,22 +92,35 @@ async function directory(path: string, create = false) {
   if (!info?.isDirectory() || info.isSymbolicLink()) return bad(issue);
   return NodeFSP.realpath(path);
 }
-async function read(path: string, limit: number) {
+async function read(path: string, limit: number, scope: "local" | "workspace" = "local") {
   const info = await stat(path);
   if (!info) return null;
-  if (!info.isFile() || info.nlink !== 1 || info.size > limit) return bad(invalid);
+  // Google Drive for desktop reports zero links for streamed files on Windows.
+  // Only authenticated workspace records may use that representation. Profile files stay strict.
+  const streamed =
+    scope === "workspace" &&
+    NodePath.sep === "\\" &&
+    info.nlink === 0n &&
+    info.dev !== 0n &&
+    info.ino !== 0n;
+  if (!info.isFile() || (!streamed && info.nlink !== 1n) || info.size > limit) return bad(invalid);
+  const matches = (entry: typeof info | null) =>
+    entry?.isFile() &&
+    entry.nlink === info.nlink &&
+    entry.dev === info.dev &&
+    entry.ino === info.ino &&
+    entry.size === info.size;
   const handle = await NodeFSP.open(path, "r");
   try {
-    const actual = await handle.stat();
-    if (actual.dev !== info.dev || actual.ino !== info.ino || actual.size !== info.size)
-      return bad(invalid);
-    const data = Buffer.alloc(info.size);
+    if (!matches(await handle.stat({ bigint: true }))) return bad(invalid);
+    const data = Buffer.alloc(Number(info.size));
     let offset = 0;
     while (offset < data.length) {
       const { bytesRead } = await handle.read(data, offset, data.length - offset, offset);
       if (!bytesRead) return bad(invalid);
       offset += bytesRead;
     }
+    if (streamed && !matches(await stat(path))) return bad(invalid);
     return data;
   } finally {
     await handle.close();
@@ -199,7 +212,7 @@ function inside(a: string, b: string) {
 }
 const markerSchema = Schema.Struct({ version: Schema.Literal(1), space: uuid, proof: hex });
 async function markerAt(folder: string) {
-  const data = await read(NodePath.join(folder, marker), 1024);
+  const data = await read(NodePath.join(folder, marker), 1024, "workspace");
   return data ? parse(data, Schema.is(markerSchema)) : null;
 }
 export async function connect(
@@ -333,7 +346,7 @@ export async function startPass(dir: string, config: Binding) {
     const bytes = await open(
       config,
       name,
-      await read(NodePath.join(folder, name), maxBody + 65536),
+      await read(NodePath.join(folder, name), maxBody + 65536, "workspace"),
     );
     const incoming = checkIndex(parse(bytes, Schema.is(indexSchema)), device);
     const known = device === config.device ? mine : peers.get(device);
@@ -383,7 +396,7 @@ export async function startPass(dir: string, config: Binding) {
       const raw = await open(
         config,
         "body:" + head.hash,
-        await read(blob(head.hash), maxBody + 65536),
+        await read(blob(head.hash), maxBody + 65536, "workspace"),
       );
       if (digest(raw) !== head.hash) return bad(invalid);
       if (head.device !== config.device) received++;
@@ -409,7 +422,7 @@ export async function startPass(dir: string, config: Binding) {
           vector[who] = Math.max(n, vector[who] ?? 0);
       }
       const path = blob(hash);
-      const existing = await read(path, maxBody + 65536);
+      const existing = await read(path, maxBody + 65536, "workspace");
       if (!existing) await write(path, await seal(config, "body:" + hash, raw));
       else if (!(await open(config, "body:" + hash, existing)).equals(raw)) return bad(invalid);
       counter++;

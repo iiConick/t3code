@@ -15,17 +15,17 @@
 
 **Independent, unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code).** This project is not affiliated with, endorsed by or maintained by T3 Tools, Inc.
 
-## Download iiConick Code 2.1.0
+## Download iiConick Code 2.1.1
 
 | Computer                     | Download                                                                                                                                                                                                                                               | How to open                                              |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| Windows · Intel or AMD (x64) | [Windows installer](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.0/iiConick-Code-2.1.0-windows-x64.exe)                                                                                                                          | Run the installer.                                       |
-| Linux · Intel or AMD (x64)   | [AppImage](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.0/iiConick-Code-2.1.0-linux-x64.AppImage) · [Debian package](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.0/iiConick-Code-2.1.0-linux-x64.deb)     | Mark the AppImage executable or install the `.deb` file. |
-| Linux · ARM64                | [AppImage](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.0/iiConick-Code-2.1.0-linux-arm64.AppImage) · [Debian package](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.0/iiConick-Code-2.1.0-linux-arm64.deb) | Choose the ARM64 package that fits your distribution.    |
+| Windows · Intel or AMD (x64) | [Windows installer](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.1/iiConick-Code-2.1.1-windows-x64.exe)                                                                                                                          | Run the installer.                                       |
+| Linux · Intel or AMD (x64)   | [AppImage](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.1/iiConick-Code-2.1.1-linux-x64.AppImage) · [Debian package](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.1/iiConick-Code-2.1.1-linux-x64.deb)     | Mark the AppImage executable or install the `.deb` file. |
+| Linux · ARM64                | [AppImage](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.1/iiConick-Code-2.1.1-linux-arm64.AppImage) · [Debian package](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.1/iiConick-Code-2.1.1-linux-arm64.deb) | Choose the ARM64 package that fits your distribution.    |
 
-These builds are unsigned. Windows may warn or block installation. To verify a download, compare its SHA-256 hash with [SHA256SUMS.txt](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.0/SHA256SUMS.txt) using `Get-FileHash` on Windows or `sha256sum` on Linux.
+These builds are unsigned. Windows may warn or block installation. To verify a download, compare its SHA-256 hash with [SHA256SUMS.txt](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.1/SHA256SUMS.txt) using `Get-FileHash` on Windows or `sha256sum` on Linux.
 
-There is no macOS installer for this version. The [release page](https://github.com/iiConick/t3code/releases/tag/iiconick-v2.1.0) includes source archives for developers.
+There is no macOS installer for this version. The [release page](https://github.com/iiConick/t3code/releases/tag/iiconick-v2.1.1) includes source archives for developers.
 
 ## Try the community gallery
 

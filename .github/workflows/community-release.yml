@@ -257,9 +257,11 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
           cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
-          ## Automatic sync across computers
+          ## Google Drive sync on Windows
 
-          Pair once under **Settings → Sharing & access → Automatic sync**. Select a private folder synced by OneDrive or another desktop cloud app. On the second computer, choose **Join with a sync key**. Keep the key separate from the folder. Sync is off until you enable it.
+          Version 2.1.1 fixes a file check that prevented automatic sync from opening streamed Google Drive files on Windows. Update both computers before pairing. Existing workspaces keep their keys.
+
+          Pair once under **Settings → Sharing & access → Automatic sync**. Select a private folder under My Drive in Google Drive for desktop, OneDrive or another desktop cloud app. On the second computer, choose **Join with a sync key**. Keep the key separate from the folder. Sync is off until you enable it.
 
           - Project entries, saved conversation text, compatible Markdown skills, dashboard layouts and add-ons sync automatically while the app is open. Manual snapshots remain available.
           - Source files, attachments, logins, running sessions and bundled skill packages stay local. Only pair computers you trust to update your skills.
@@ -267,7 +269,7 @@ jobs:
 
           ### Install or upgrade
 
-          On Windows or AppImage 2.0.0, choose **Help → Check for Updates**, download if prompted and confirm installation. For 1.0.0, Debian or a fresh install, download the matching package below. Windows x64 uses the .exe. The builds are unsigned. Compare the SHA-256 checksum with SHA256SUMS.txt before a manual install.
+          On Windows or AppImage 2.0.0 or 2.1.0, choose **Help → Check for Updates**, download if prompted and confirm installation. For 1.0.0, Debian or a fresh install, download the matching package below. Windows x64 uses the .exe. The builds are unsigned. Compare the SHA-256 checksum with SHA256SUMS.txt before a manual install.
 
           The packaged app uses ~/.iiconick-code by default. If your chats are in a development build, pair that profile separately. The stable*.yml files are for the updater.
           NOTES

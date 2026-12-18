@@ -1,6 +1,6 @@
 # Automatic sync between two computers
 
-Install iiConick Code 2.1.0 or newer on both computers. In a Windows or AppImage installation of 2.0.0, choose **Help → Check for Updates**. Download the update if prompted, then confirm installation. For 1.0.0 and Debian packages, use the [latest release](https://github.com/iiConick/t3code/releases/latest).
+Install iiConick Code 2.1.1 or newer on both computers for Google Drive streaming on Windows. In a Windows or AppImage installation of 2.0.0 or 2.1.0, choose **Help → Check for Updates**. Download the update if prompted, then confirm installation. For 1.0.0 and Debian packages, use the [latest release](https://github.com/iiConick/t3code/releases/latest).
 
 Open **Settings → Sharing & access → Automatic sync** on each computer. Updating leaves sync off until you pair. On an empty profile you can choose **Start without an agent** and set up a provider later.
 
@@ -8,7 +8,7 @@ If you use a development checkout, update and restart your development shortcut.
 
 ## Pair once
 
-1. Create a private folder in OneDrive or another desktop sync app. Make the folder available offline on both computers. Keep the folder outside your Git repositories, shared team drives and app profile. The cloud app needs to run on each computer.
+1. Use a private folder in Google Drive for desktop, OneDrive or another desktop sync app. For Google Drive, sign in to the same account on both computers and select a folder under **My Drive**. Drive letters can differ. Make the folder available offline on both computers. Keep the folder outside your Git repositories, shared team drives and app profile. The cloud app needs to run on each computer.
 2. On the first computer choose **Set up this computer**. Select the folder. Projects and chat history are included. Leave **Personal and project skills** and **Dashboards and add-ons** checked to include them. Review the trust confirmation, then choose **Enable automatic sync**.
 3. Save the **sync key** in a password manager outside the shared folder. You can reveal it again with **Show sync key**. Let the cloud app finish copying the new `iiConick Sync` subfolder. A successful local check alone does not confirm delivery.
 4. On the second computer choose **Join with a sync key**. Select the same folder or its `iiConick Sync` subfolder. Paste your key, choose the same categories, confirm trust and select **Join workspace**. Both computers contribute their existing items.
