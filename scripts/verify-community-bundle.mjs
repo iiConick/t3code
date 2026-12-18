@@ -38,6 +38,7 @@ checkModules(server, ".mjs", [
 ]);
 checkModules(desktop, ".cjs", [
   ".iiconick-code",
+  "HOME:?}/.iiconick-code",
   "IICONICK_HOME",
   "io.github.iiconick.code",
   "Download new versions from github.com/iiConick/t3code/releases.",

@@ -56,7 +56,7 @@ jobs:
           IICONICK_RELEASE: "0"
         run: |
           vp run --filter @t3tools/desktop ensure:electron
-          vp test run --maxWorkers=2 apps/server/src/cli/update.test.ts apps/desktop/src/app/DesktopCliCommand.test.ts apps/desktop/src/updates/DesktopUpdates.test.ts
+          vp test run --maxWorkers=2 apps/server/src/cli/update.test.ts apps/desktop/src/app/DesktopCliCommand.test.ts apps/desktop/src/updates/DesktopUpdates.test.ts apps/desktop/src/backend/DesktopBackendConfiguration.test.ts apps/desktop/src/wsl/DesktopWslEnvironment.test.ts apps/desktop/src/app/DesktopCliShim.test.ts
       - name: Compile shared web, server and desktop bundles
         env:
           NODE_OPTIONS: --max-old-space-size=8704

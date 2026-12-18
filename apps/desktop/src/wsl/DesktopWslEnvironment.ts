@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import { communityRelease } from "@t3tools/shared/communityBuild";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { buildRemoteNodeEnvScript } from "@t3tools/ssh/tunnel";
 import { satisfiesSemverRange } from "@t3tools/shared/semver";
@@ -453,7 +454,10 @@ const formatNodePtyProbeFailureReason = (exitCode: number): string | null =>
 // Capture login-shell PATH because the server launches provider CLIs by name.
 const RESOLVED_PATH_LINE = `printf 'resolvedPath:%s\\n' "$PATH"`;
 // wsl.exe --exec skips the profile, so the server only sees a profile-exported T3CODE_HOME if passed on.
-const T3_HOME_LINE = `printf 't3Home:%s\\n' "\${T3CODE_HOME:-}"`;
+// Use a Linux-local folder for the fork, independent of both the Windows and upstream profiles.
+const T3_HOME_LINE = communityRelease
+  ? `printf 't3Home:%s\\n' "\${HOME:?}/.iiconick-code"`
+  : `printf 't3Home:%s\\n' "\${T3CODE_HOME:-}"`;
 
 const NODE_PTY_PROBE_SCRIPT = (
   linuxServerDir: string,
@@ -488,8 +492,12 @@ NODE`;
 
 // Resolve version-managed Node for providers without making runtime readiness depend on it.
 // The install script already ran the staged t3, so running it again here only adds a second startup.
-export const buildWslRuntimeProbeScript = () =>
-  `bash -lc ${shellQuote(`${buildWslNodeEnvPreamble()}${RESOLVED_PATH_LINE}\n${T3_HOME_LINE}`)} 2>/dev/null || ${RESOLVED_PATH_LINE}`;
+export const buildWslRuntimeProbeScript = () => {
+  const fallback = communityRelease
+    ? `{ ${RESOLVED_PATH_LINE}; ${T3_HOME_LINE}; }`
+    : RESOLVED_PATH_LINE;
+  return `bash -lc ${shellQuote(`${buildWslNodeEnvPreamble()}${RESOLVED_PATH_LINE}\n${T3_HOME_LINE}`)} 2>/dev/null || ${fallback}`;
+};
 
 const TOOLCHAIN_CHECK_SCRIPT = [
   "for tool in node make g++ python3; do",
@@ -624,7 +632,11 @@ const probeWslRuntimeImpl = Effect.fn("DesktopWslEnvironment.probeWslRuntimeImpl
       reason: "WSL login-shell PATH could not be resolved during backend preflight.",
     } as const;
   }
-  return { ok: true, resolvedPath, t3Home: parseT3Home(probe.stdout) } as const;
+  const t3Home = parseT3Home(probe.stdout);
+  if (communityRelease && t3Home === null) {
+    return { ok: false, reason: "Could not resolve the iiConick Code home in WSL." } as const;
+  }
+  return { ok: true, resolvedPath, t3Home } as const;
 });
 
 const ensureNodePtyImpl = Effect.fn("DesktopWslEnvironment.ensureNodePtyImpl")(function* (
@@ -684,6 +696,14 @@ const ensureNodePtyImpl = Effect.fn("DesktopWslEnvironment.ensureNodePtyImpl")(f
     return {
       ok: false,
       reason: "WSL login-shell PATH could not be resolved during backend preflight.",
+      fatal: true,
+    } as const;
+  }
+
+  if (communityRelease && t3Home === null) {
+    return {
+      ok: false,
+      reason: "Could not resolve the iiConick Code home in WSL.",
       fatal: true,
     } as const;
   }
