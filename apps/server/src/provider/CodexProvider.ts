@@ -17,8 +17,8 @@ import * as Scope from "effect/Scope";
 import * as Types from "effect/Types";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as CodexClient from "effect-codex-app-server/client";
-import * as CodexSchema from "effect-codex-app-server/schema";
+import type * as CodexClient from "effect-codex-app-server/client";
+import type * as CodexSchema from "effect-codex-app-server/schema";
 import * as CodexErrors from "effect-codex-app-server/errors";
 
 import type {
@@ -31,7 +31,11 @@ import type {
   ServerProviderModel,
   ServerProviderSkill,
 } from "@t3tools/contracts";
-import { PREFERRED_DEFAULT_CODEX_MODELS, ServerSettingsError } from "@t3tools/contracts";
+import {
+  PREFERRED_DEFAULT_CODEX_MODELS,
+  RuntimeMode,
+  ServerSettingsError,
+} from "@t3tools/contracts";
 
 import { codexModelFamily, createModelCapabilities } from "@t3tools/shared/model";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -138,6 +142,7 @@ export const codexRoutesSpendNativeQuota = (
 
 const CODEX_APP_SERVER_PROBE_FORCE_KILL_AFTER = "2 seconds" as const;
 const CODEX_CATALOG_REFRESH_TIMEOUT_MS = 3_000;
+const CODEX_PLUGIN_DISCOVERY_TIMEOUT_MS = 6_000;
 const CODEX_CONFIG_PROBE_TIMEOUT_MS = 3_000;
 const CODEX_CATALOG_REFRESH_POLL = "100 millis" as const;
 const CODEX_CLIENT_NAME = "T3 Code";
@@ -166,6 +171,26 @@ export interface CodexAppServerProviderSnapshot {
   readonly daybreakEnabled?: boolean | undefined;
   readonly cyberAccessProgramsUnavailable?: boolean | undefined;
   readonly skills: ReadonlyArray<ServerProviderSkill>;
+  readonly supportedRuntimeModes?: ReadonlyArray<RuntimeMode> | undefined;
+}
+
+const CODEX_RUNTIME_MODE_SANDBOX_MODES = {
+  "approval-required": "read-only",
+  "auto-accept-edits": "workspace-write",
+  auto: "workspace-write",
+  "full-access": "danger-full-access",
+} as const satisfies Record<RuntimeMode, CodexSchema.V2ConfigRequirementsReadResponse__SandboxMode>;
+
+/** The modes whose sandbox Codex's managed requirements (requirements.toml or MDM) allow. */
+export function codexSupportedRuntimeModes(
+  response: CodexSchema.V2ConfigRequirementsReadResponse | undefined,
+): ReadonlyArray<RuntimeMode> | undefined {
+  const allowed = response?.requirements?.allowedSandboxModes;
+  if (!allowed) return undefined;
+  const modes = RuntimeMode.literals.filter((mode) =>
+    allowed.includes(CODEX_RUNTIME_MODE_SANDBOX_MODES[mode]),
+  );
+  return modes.length === 0 ? undefined : modes;
 }
 
 const REASONING_EFFORT_LABELS: Readonly<Record<string, string>> = {
@@ -567,6 +592,47 @@ const withCodexDiscoveryDeadline = Effect.fnUntraced(function* <A, E, R>(
   );
 });
 
+const requestCodexSkills = Effect.fn("requestCodexSkills")(function* (
+  client: CodexClient.CodexAppServerClient["Service"],
+  cwd: string,
+  deadlineMs = Infinity,
+) {
+  // A new app-server can list installed ChatGPT plugins before its background
+  // sync makes their skills visible. Keep the local result on older or offline CLIs.
+  const pluginDeadline = Math.min(
+    deadlineMs - 1_000,
+    DateTime.toEpochMillis(yield* DateTime.now) + CODEX_PLUGIN_DISCOVERY_TIMEOUT_MS,
+  );
+  const installed = yield* withCodexDiscoveryDeadline(
+    client.request("plugin/installed", { cwds: [cwd] }),
+    pluginDeadline,
+  ).pipe(Effect.orElseSucceed(() => undefined));
+  const list = client.request("skills/list", { cwds: [cwd], forceReload: true });
+  const initial = yield* list;
+  if (!installed) return initial;
+
+  // Remote bundles load together. Some plugins have no skills, so waiting for
+  // every installed plugin would always exhaust the probe budget.
+  const remoteIds = new Set(
+    installed.marketplaces.flatMap((marketplace) =>
+      marketplace.plugins
+        .filter((plugin) => plugin.installed && plugin.enabled && plugin.source.type === "remote")
+        .map((plugin) => plugin.id),
+    ),
+  );
+  const hasRemoteSkills = (response: CodexSchema.V2SkillsListResponse) =>
+    response.data.some((entry) =>
+      entry.skills.some((skill) => skill.pluginId != null && remoteIds.has(skill.pluginId)),
+    );
+  if (remoteIds.size === 0 || hasRemoteSkills(initial)) return initial;
+
+  const refreshed = yield* withCodexDiscoveryDeadline(
+    list.pipe(Effect.delay("400 millis"), Effect.repeat({ until: hasRemoteSkills })),
+    pluginDeadline,
+  ).pipe(Effect.orElseSucceed(() => undefined));
+  return refreshed ?? initial;
+});
+
 /**
  * Every Codex client on the machine shares that file, and the backend tailors
  * the catalog to each client's originator: the plain CLI does not get Sol
@@ -649,6 +715,10 @@ export const withCodexAppServerClient = Effect.fn("withCodexAppServerClient")(fu
   readonly environment?: NodeJS.ProcessEnv | undefined;
 }) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const CodexClient = yield* Effect.tryPromise({
+    try: () => import("effect-codex-app-server/client"),
+    catch: (cause) => new CodexErrors.CodexAppServerSpawnError({ cause }),
+  });
   const environment = yield* codexProcessEnvironment(input);
   const spawnCommand = yield* resolveSpawnCommand(
     input.binaryPath,
@@ -776,9 +846,9 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
 
   // Optional discovery must finish before the outer timeout can discard the account result.
   const deadlineMs = spawnedAtMs + input.probeTimeoutMs - CODEX_DISCOVERY_MARGIN_MS;
-  const [skillsResponse, models, { config, nativeUsage, rateLimits }] = yield* Effect.all(
+  const discovery = yield* Effect.all(
     [
-      withCodexDiscoveryDeadline(client.request("skills/list", { cwds: [input.cwd] }), deadlineMs),
+      withCodexDiscoveryDeadline(requestCodexSkills(client, input.cwd, deadlineMs), deadlineMs),
       accountResponse.account?.type === "chatgpt"
         ? requestCodexChatGptModels({
             client,
@@ -812,9 +882,19 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
           );
         }),
       ),
+      withCodexDiscoveryDeadline(
+        client.request("configRequirements/read", undefined),
+        deadlineMs,
+        CODEX_CONFIG_PROBE_TIMEOUT_MS,
+      ).pipe(
+        Effect.catch(() =>
+          Effect.logDebug("Codex config requirements read failed.").pipe(Effect.as(undefined)),
+        ),
+      ),
     ],
     { concurrency: "unbounded" },
   );
+  const [skillsResponse, models, { config, nativeUsage, rateLimits }, requirements] = discovery;
 
   const cyberAccess = Option.getOrUndefined(decodeCodexCyberAccessConfig(config));
   return {
@@ -831,6 +911,7 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
       accountResponse.account?.type === "apiKey" &&
       (config === undefined || cyberAccess?.features?.api_key_cyber_access_programs === false),
     skills: skillsResponse ? parseCodexSkillsListResponse(skillsResponse, input.cwd) : [],
+    supportedRuntimeModes: codexSupportedRuntimeModes(requirements),
   } satisfies CodexAppServerProviderSnapshot;
 });
 
@@ -896,7 +977,7 @@ export const probeCodexSkillsForCwd = Effect.fn("probeCodexSkillsForCwd")(functi
     ...input,
     environment: providerProbeEnvironment(input.environment ?? process.env),
   });
-  const skillsResponse = yield* client.request("skills/list", { cwds: [input.cwd] });
+  const skillsResponse = yield* requestCodexSkills(client, input.cwd);
   return parseCodexSkillsListResponse(skillsResponse, input.cwd);
 });
 
@@ -967,7 +1048,7 @@ export const makeCodexSkillsProbe = Effect.fn("makeCodexSkillsProbe")(function* 
   }) {
     const { cwd, ...rest } = input;
     const skillsResponse = yield* helper.withClient(rest, (client) =>
-      client.request("skills/list", { cwds: [cwd], forceReload: true }),
+      requestCodexSkills(client, cwd),
     );
     return parseCodexSkillsListResponse(skillsResponse, cwd);
   });
@@ -1324,7 +1405,9 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
           });
 
   return buildServerProvider({
-    presentation: CODEX_PRESENTATION,
+    presentation: snapshot.supportedRuntimeModes
+      ? { ...CODEX_PRESENTATION, supportedRuntimeModes: snapshot.supportedRuntimeModes }
+      : CODEX_PRESENTATION,
     enabled: codexSettings.enabled,
     checkedAt,
     models: pipe(

@@ -152,6 +152,7 @@ import {
 import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc";
 
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
+import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
@@ -350,6 +351,10 @@ import {
   withUsageLimitsCommands,
 } from "@t3tools/shared/usageLimits";
 import * as AgentSessionScanner from "./project/AgentSessionScanner.ts";
+import * as AddonGallery from "./project/AddonGallery.ts";
+import * as ProjectBrain from "./project/ProjectBrain.ts";
+import * as DeviceSync from "./project/deviceSync.ts";
+import * as SkillStudio from "./project/SkillStudio.ts";
 import * as AgentSessionImporter from "./project/AgentSessionImporter.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import { requestUrl } from "./requestUrl.ts";
@@ -1499,21 +1504,24 @@ const enrichProjectShells = Effect.fn("ws.orchestrationV2.enrichProjectShells")(
 );
 
 export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subscribeThread")(
-  function* (input: {
-    readonly threadId: ThreadId;
-    readonly afterSequence?: number;
-    readonly requestCompletionMarker?: boolean;
-    readonly acceptBoundedSnapshot?: boolean;
-    readonly acceptDeferredWork?: boolean;
-    readonly acceptDeferredTurns?: boolean;
-    readonly acceptCompactTurnItems?: boolean;
-    readonly acceptDedupedBodies?: boolean;
-    readonly acceptCompactIds?: boolean;
-    readonly acceptTextDeltas?: boolean;
-    readonly acceptCompactItemBodies?: boolean;
-    readonly acceptPrunedOffWindowMessages?: boolean;
-    readonly acceptHistoryGap?: boolean;
-  }) {
+  function* (
+    input: {
+      readonly threadId: ThreadId;
+      readonly afterSequence?: number;
+      readonly requestCompletionMarker?: boolean;
+      readonly acceptBoundedSnapshot?: boolean;
+      readonly acceptDeferredWork?: boolean;
+      readonly acceptDeferredTurns?: boolean;
+      readonly acceptCompactTurnItems?: boolean;
+      readonly acceptDedupedBodies?: boolean;
+      readonly acceptCompactIds?: boolean;
+      readonly acceptTextDeltas?: boolean;
+      readonly acceptCompactItemBodies?: boolean;
+      readonly acceptPrunedOffWindowMessages?: boolean;
+      readonly acceptHistoryGap?: boolean;
+    },
+    preloadAdapter?: ProviderRegistry.ProviderRegistry["Service"]["preloadAdapter"],
+  ) {
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
     const dedupeBodies = input.acceptDedupedBodies === true;
     const textDeltas = input.acceptTextDeltas === true;
@@ -1632,6 +1640,8 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
             }),
         ),
       );
+      if (preloadAdapter)
+        yield* preloadAdapter(snapshot.projection.thread.modelSelection.instanceId);
       const { snapshotSequence } = snapshot;
       const snapshotItem = useBoundedSnapshot
         ? buildBoundedThreadStreamSnapshot({
@@ -2223,18 +2233,10 @@ export const runGitStackedActionStream = (
         beforeCheckout: deps.beforeCheckout,
       })
       .pipe(
-        Effect.matchCauseEffect({
-          // Earlier steps (branch, commit) may have landed before the failing one.
-          onFailure: (cause) =>
-            deps.refreshStatus(input.cwd).pipe(Effect.andThen(Queue.failCause(queue, cause))),
-          onSuccess: (result) =>
-            deps
-              .onSuccess(result)
-              .pipe(
-                Effect.andThen(deps.refreshStatus(input.cwd)),
-                Effect.andThen(Queue.end(queue).pipe(Effect.asVoid)),
-              ),
-        }),
+        Effect.tap(deps.onSuccess),
+        // A branch or commit can land before a later step fails or the client stops the stream.
+        Effect.ensuring(deps.refreshStatus(input.cwd)),
+        Effect.andThen(Queue.end(queue)),
       ),
   );
 
@@ -2247,6 +2249,8 @@ export const layerServerConfigWsRpc = (options: {
   ServerConfigWsRpcGroup.toLayer(
     Effect.gen(function* () {
       const { currentSession, settingsClient, directFileAttachments } = options;
+      const checkpointStore = yield* CheckpointStore.CheckpointStore;
+      const connectionScope = yield* Effect.scope;
       const keybindings = yield* Keybindings.Keybindings;
       const featureFlags = yield* FeatureFlags.FeatureFlags;
       const environmentTheme = yield* EnvironmentTheme.EnvironmentThemeService;
@@ -2509,6 +2513,20 @@ export const layerServerConfigWsRpc = (options: {
             }
             if (input.reloadSecrets === true && input.instanceId === undefined) {
               yield* invalidateSettingsSecrets(secretResolver, serverSettings.getSettings);
+            }
+            // Composers refresh the workspace on open and while typing. Never block skill
+            // discovery or accept a read-only session as intent to start a turn.
+            if (
+              input.workspaceSnapshotsOnDemand &&
+              input.cwd &&
+              input.instanceId &&
+              !input.fresh &&
+              currentSession.scopes.includes(AuthOrchestrationOperateScope)
+            ) {
+              yield* Effect.forkIn(
+                checkpointStore.prepareProjectCheckpoint(input.cwd),
+                connectionScope,
+              );
             }
             // Await refresh; RPC scope closure would interrupt a fork before the hub answered.
             if (input.instanceId === undefined) {
@@ -2966,6 +2984,7 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
     const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
     const threadViewers = yield* ThreadViewers.ThreadViewers;
+    const providers = yield* ProviderRegistry.ProviderRegistry;
     const commandOutputHub = yield* CommandOutputHub.CommandOutputHub;
     // Rows the shell can omit, read with the same snapshot sequence the shell uses.
     const readOmittableShellRows = Effect.fn("ws.orchestrationV2.readOmittableShellRows")(
@@ -3112,7 +3131,7 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
         Stream.unwrap(
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(threadViewers.view(input.threadId)),
-            Effect.andThen(subscribeOrchestrationV2Thread(input)),
+            Effect.andThen(subscribeOrchestrationV2Thread(input, providers.preloadAdapter)),
           ),
         ),
       [ORCHESTRATION_V2_WS_METHODS.subscribeCommandOutput]: (input) =>
@@ -3395,6 +3414,13 @@ const layerWsRpc = (
         const repositoryIdentityResolver =
           yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
         const agentSessionScanner = yield* AgentSessionScanner.AgentSessionScanner;
+        const skillStudio = yield* SkillStudio.make;
+        const projectBrain = yield* ProjectBrain.make;
+        const deviceSync = yield* DeviceSync.make(currentSession.subject);
+        const addonGallery = yield* AddonGallery.make(
+          currentSessionId,
+          currentSession.scopes.includes(AuthSettingsWriteScope),
+        );
         const agentSessionImporter = yield* AgentSessionImporter.AgentSessionImporter;
         const checkpointDiffQuery = yield* CheckpointDiffQuery.CheckpointDiffQuery;
         const nativeChildWork = yield* NativeChildWorkQuery.NativeChildWorkQuery;
@@ -4550,7 +4576,7 @@ const layerWsRpc = (
               Effect.ensuring(
                 repositoryIdentityResolver
                   .resolve(input.cwd, { refresh: true })
-                  .pipe(Effect.andThen(refreshStatusForCwd(input.cwd))),
+                  .pipe(Effect.ignore, Effect.andThen(refreshStatusForCwd(input.cwd))),
               ),
             ),
           [WS_METHODS.projectsSearchEntries]: (input) =>
@@ -4658,7 +4684,14 @@ const layerWsRpc = (
             ).pipe(Effect.andThen(taskFolders.layoutCommands(input.projectId))),
           [WS_METHODS.attachmentsCreateUploadUrl]: (input) => issueAttachmentUploadUrl(input),
           [WS_METHODS.attachmentsDelete]: (input) => deletePendingAttachment(input.attachmentId),
-          [WS_METHODS.agentSessionsScan]: () => agentSessionScanner.scan,
+          [WS_METHODS.skillStudio]: (input) => skillStudio(input),
+          [WS_METHODS.projectBrain]: (input) => projectBrain(input),
+          [WS_METHODS.deviceSync]: (input) => deviceSync(input),
+          [WS_METHODS.addonGallery]: (input) => addonGallery(input),
+          [WS_METHODS.agentSessionsScan]: () =>
+            currentSession.scopes.includes(AuthOrchestrationOperateScope)
+              ? agentSessionScanner.scanForImport
+              : agentSessionScanner.scan,
           [WS_METHODS.agentSessionsImport]: (input) =>
             agentSessionImporter.importRecentAgentThreads(input),
           [WS_METHODS.assetsCreateUrl]:

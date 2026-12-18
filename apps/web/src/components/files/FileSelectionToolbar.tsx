@@ -1,6 +1,7 @@
 import type { EditorSelection } from "@pierre/diffs/edit";
 import { useGT } from "gt-react";
-import { MessageCircleIcon, QuoteIcon } from "lucide-react";
+import { useCaptureContext } from "../chat/ProjectBrain";
+import { ListPlusIcon, MessageCircleIcon, QuoteIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -118,6 +119,82 @@ interface ActiveFileSelection {
   readonly value: ResolvedFileSelection;
 }
 
+/** Keep character selections exact, including backward and disjoint ranges in the editable viewer. */
+export function selectedEditorText(
+  text: string,
+  selections: ReadonlyArray<Pick<EditorSelection, "start" | "end">> | undefined,
+) {
+  if (!selections?.length) return "";
+  const lines = text.split(/\r?\n/);
+  return selections
+    .map(({ start, end }) => {
+      const [a, b] =
+        start.line > end.line || (start.line === end.line && start.character > end.character)
+          ? [end, start]
+          : [start, end];
+      if (a.line === b.line) return lines[a.line]?.slice(a.character, b.character) ?? "";
+      return [
+        lines[a.line]?.slice(a.character),
+        ...lines.slice(a.line + 1, b.line),
+        lines[b.line]?.slice(0, b.character),
+      ].join("\n");
+    })
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function DocumentContextToolbar({
+  container,
+  name,
+}: {
+  container: HTMLElement | null;
+  name: string;
+}) {
+  const capture = useCaptureContext();
+  if (!container || !capture) return null;
+  const read = () => {
+    const selection = container.ownerDocument.getSelection();
+    if (
+      !selection ||
+      selection.isCollapsed ||
+      selection.rangeCount !== 1 ||
+      !container.contains(selection.anchorNode) ||
+      !container.contains(selection.focusNode)
+    )
+      return null;
+    const range = selection.getRangeAt(0);
+    const placement = resolveVisibleSelectionPlacement(
+      container.getBoundingClientRect(),
+      Array.from(range.getClientRects()),
+    );
+    if (!placement) return null;
+    const page = (node: Node) =>
+      Number(node.parentElement?.closest("[data-brain-page]")?.getAttribute("data-brain-page"));
+    return {
+      placement,
+      range: { startLine: page(range.startContainer), endLine: page(range.endContainer) },
+    };
+  };
+  return (
+    <FileSelectionToolbar
+      container={container}
+      resetKey={name}
+      resolveSelection={read}
+      onCapture={({ startLine, endLine }) => {
+        const selection = container.ownerDocument.getSelection();
+        const text = selection?.toString();
+        if (text)
+          capture(
+            text,
+            name +
+              (startLine ? " · p. " + startLine + (endLine > startLine ? "–" + endLine : "") : ""),
+          );
+        selection?.removeAllRanges();
+      }}
+    />
+  );
+}
+
 export function FileSelectionToolbar({
   container,
   disabled = false,
@@ -126,6 +203,7 @@ export function FileSelectionToolbar({
   toolbarElementRef,
   resolveSelection,
   onQuote,
+  onCapture,
   onComment,
 }: {
   readonly container: HTMLElement | null;
@@ -134,7 +212,8 @@ export function FileSelectionToolbar({
   readonly watchKeyboard?: boolean;
   readonly toolbarElementRef?: RefObject<HTMLDivElement | null>;
   readonly resolveSelection: () => ResolvedFileSelection | null;
-  readonly onQuote: (range: FileLineSelectionRange) => void;
+  readonly onQuote?: ((range: FileLineSelectionRange) => void) | undefined;
+  readonly onCapture?: ((range: FileLineSelectionRange) => void) | undefined;
   readonly onComment?: (range: FileLineSelectionRange) => void;
 }) {
   const [activeSelection, setActiveSelection] = useState<ActiveFileSelection | null>(null);
@@ -234,7 +313,7 @@ export function FileSelectionToolbar({
     // A keystroke can change the selection before the pending refresh replaces this snapshot.
     const range = resolveSelection()?.range;
     dismiss();
-    if (range) onQuote(range);
+    if (range) onQuote?.(range);
   };
 
   const handleComment = () => {
@@ -262,16 +341,33 @@ export function FileSelectionToolbar({
         }
       }}
     >
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        aria-label={gt`Quote selection in composer`}
-        onClick={handleQuote}
-      >
-        <QuoteIcon aria-hidden="true" />
-        {gt({ context: "verb, quotes selected code into the prompt" })`Quote`}
-      </Button>
+      {onQuote ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          aria-label={gt`Quote selection in composer`}
+          onClick={handleQuote}
+        >
+          <QuoteIcon aria-hidden="true" />
+          {gt({ context: "verb, quotes selected code into the prompt" })`Quote`}
+        </Button>
+      ) : null}
+      {onCapture ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            const range = resolveSelection()?.range;
+            dismiss();
+            if (range) onCapture(range);
+          }}
+        >
+          <ListPlusIcon aria-hidden="true" />
+          {gt`Add to context`}
+        </Button>
+      ) : null}
       {onComment ? (
         <Button
           type="button"

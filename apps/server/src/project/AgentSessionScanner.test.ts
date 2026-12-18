@@ -755,7 +755,14 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const links = yield* makeTempDir("t3code-workspace-links-");
         const unknown = yield* makeTempDir("t3code-workspace-unknown-");
         yield* fileSystem.makeDirectory(path.join(configBaseDir, "state-repo"));
-        yield* fileSystem.symlink(path.join(configBaseDir, "state-repo"), path.join(links, "repo"));
+        const target = path.join(configBaseDir, "state-repo");
+        const link = path.join(links, "repo");
+        if (HostProcess.Platform.defaultValue() === "win32") {
+          // Directory junctions exercise the same real-path check without a symlink privilege.
+          NodeFS.symlinkSync(target, link, "junction");
+        } else {
+          yield* fileSystem.symlink(target, link);
+        }
         const hiddenCheckouts: Array<string> = [];
         for (const [main, config] of [
           [unknown, null],
@@ -1060,6 +1067,149 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
     );
   });
 
+  describe("readHistory", () => {
+    it.effect(
+      "recovers an omitted middle from a staged Codex import, with search and cache bound to the original session",
+      () =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const nowMs = Date.parse("2026-08-24T12:00:00.000Z");
+          yield* TestClock.setTime(nowMs);
+          const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
+          const codexHomePath = yield* makeTempDir("t3code-codex-home-");
+          const workspace = yield* makeTempDir("t3code-workspace-");
+          const id = "019a5f00-0000-7000-8000-00000000000c";
+          const threadId = ThreadId.make("import:codex:" + id);
+          const filePath = path.join(
+            codexHomePath,
+            "sessions",
+            "2026",
+            "08",
+            "20",
+            "rollout-" + id + ".jsonl.zst",
+          );
+          const contents = [
+            encodeTranscriptRecord({ type: "session_meta", payload: { id, cwd: workspace } }),
+            encodeTranscriptRecord({
+              type: "event_msg",
+              payload: { type: "user_message", message: "Question" },
+            }),
+            encodeTranscriptRecord({
+              type: "response_item",
+              payload: {
+                type: "message",
+                role: "user",
+                content: [{ type: "input_text", text: "Question" }],
+              },
+            }),
+            encodeTranscriptRecord({
+              type: "response_item",
+              payload: { type: "function_call_output", output: "Never show raw output" },
+            }),
+            ...Array.from({ length: 204 }, (_, i) =>
+              encodeTranscriptRecord({
+                type: "response_item",
+                payload: {
+                  type: "message",
+                  role: "assistant",
+                  content: [{ type: "output_text", text: "Reply " + i }],
+                },
+              }),
+            ),
+          ].join("\n");
+          yield* writeCompressedTranscript({ filePath, contents, mtimeMs: nowMs });
+          const input = { claudeHomePath, codexHomePath, workspaceRoot: workspace };
+          const [outcome] = yield* runRecentThreadOutcomes(input);
+          if (outcome?._tag !== "Importable")
+            return yield* Effect.die("expected an importable transcript");
+          expect(outcome.thread.messages).toHaveLength(200);
+          expect(outcome.thread.omittedMessageCount).toBe(5);
+          const recovered = yield* Effect.gen(function* () {
+            const scanner = yield* AgentSessionScanner.AgentSessionScanner;
+            expect(yield* scanner.readHistory(ThreadId.make("import:codex:other"))).toBeNull();
+            const result = yield* scanner.readHistory(threadId);
+            expect((yield* scanner.readHistory(threadId))?.messages).toBe(result?.messages);
+            yield* writeCompressedTranscript({
+              filePath,
+              contents: contents.replace(id, "other"),
+              mtimeMs: nowMs + 2000,
+            });
+            expect(yield* scanner.readHistory(threadId)).toBeNull();
+            return result;
+          }).pipe(
+            Effect.provide(
+              layerScannerTest({
+                ...input,
+                importedTranscripts: {
+                  cwd: workspace,
+                  sources: [
+                    {
+                      ...outcome.source,
+                      filePath: path.join(
+                        codexHomePath,
+                        "sessions",
+                        ".staging",
+                        "rollout-import.jsonl",
+                      ),
+                    },
+                  ],
+                },
+              }),
+            ),
+          );
+          expect(recovered?.messages).toHaveLength(205);
+          expect(recovered?.messages[1]?.text).toBe("Reply 0");
+        }),
+    );
+
+    it.effect("limits an appended rollout to the imported snapshot", () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const fs = yield* FileSystem.FileSystem;
+        const nowMs = Date.parse("2026-08-24T12:00:00.000Z");
+        yield* TestClock.setTime(nowMs);
+        const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
+        const codexHomePath = yield* makeTempDir("t3code-codex-home-");
+        const workspace = yield* makeTempDir("t3code-workspace-");
+        const filePath = path.join(
+          codexHomePath,
+          "sessions",
+          "2026",
+          "08",
+          "20",
+          "rollout-r1.jsonl",
+        );
+        const prompt = (message: string) =>
+          encodeTranscriptRecord({
+            type: "event_msg",
+            payload: { type: "user_message", message },
+          }) + "\n";
+        yield* writeTranscript({
+          filePath,
+          contents: codexRolloutLine(workspace) + prompt("First"),
+          mtimeMs: nowMs,
+        });
+        const input = { claudeHomePath, codexHomePath, workspaceRoot: workspace };
+        const [outcome] = yield* runRecentThreadOutcomes(input);
+        if (outcome?._tag !== "Importable")
+          return yield* Effect.die("expected an importable transcript");
+        yield* fs.writeFileString(filePath, prompt("Later"), { flag: "a" });
+        const history = yield* Effect.gen(function* () {
+          const scanner = yield* AgentSessionScanner.AgentSessionScanner;
+          return yield* scanner.readHistory(ThreadId.make("import:codex:r1"));
+        }).pipe(
+          Effect.provide(
+            layerScannerTest({
+              ...input,
+              importedTranscripts: { cwd: workspace, sources: [outcome.source] },
+            }),
+          ),
+        );
+        expect(history?.messages.map((m) => m.text)).toEqual(["First"]);
+      }),
+    );
+  });
+
   describe("recentThreads", () => {
     it.effect("imports Codex conversations stored only as zstd-compressed rollouts", () =>
       Effect.gen(function* () {
@@ -1324,6 +1474,97 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
 
         expect(threads[0]?.providerInstanceId).toBe("codex-work");
       }),
+    );
+
+    it.effect(
+      "offers registered folders and scratch checkouts, and limits older chats to their own project",
+      () =>
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const nowMs = Date.parse("2026-11-08T12:00:00.000Z");
+          yield* TestClock.setTime(nowMs);
+          const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
+          const codexHomePath = yield* makeTempDir("t3code-codex-home-");
+          const homeDir = yield* makeTempDir("t3code-home-");
+          const checkout = path.join(homeDir, "Documents", "Codex", "2026-08-03", "music");
+          const registered = path.join(homeDir, "Downloads", "notes");
+          const scratch = path.join(homeDir, "Downloads", "temp");
+          const missing = path.join(homeDir, "missing");
+          for (const folder of [path.join(checkout, ".git"), registered, scratch]) {
+            yield* fileSystem.makeDirectory(folder, { recursive: true });
+          }
+          yield* Effect.sync(() => {
+            const db = new NodeSqlite.DatabaseSync(path.join(codexHomePath, "state_5.sqlite"));
+            try {
+              db.exec(`CREATE TABLE projects(id TEXT, name TEXT, position INTEGER);
+              CREATE TABLE project_roots(project_id TEXT, position INTEGER, path TEXT);
+              INSERT INTO projects VALUES ('1', 'Composition', 0);`);
+              db.prepare("INSERT INTO project_roots VALUES ('1', 0, ?)").run(registered);
+            } finally {
+              db.close();
+            }
+          });
+          for (const [index, cwd] of [checkout, checkout, scratch, missing, homeDir].entries()) {
+            const id = "019a5f00-0000-7000-8000-00000000000" + index;
+            yield* writeTranscript({
+              filePath: path.join(
+                codexHomePath,
+                "sessions",
+                "2026",
+                "09",
+                "08",
+                `rollout-2026-09-08T08-00-00-${id}.jsonl`,
+              ),
+              contents: [
+                encodeTranscriptRecord({ type: "session_meta", payload: { id, cwd } }),
+                encodeTranscriptRecord({
+                  type: "event_msg",
+                  payload: { type: "user_message", message: index === 0 ? "Older" : "Recent" },
+                }),
+              ].join("\n"),
+              mtimeMs: nowMs - (index === 0 ? 60 : 1) * 86400000,
+            });
+          }
+          yield* Effect.gen(function* () {
+            const scanner = yield* AgentSessionScanner.AgentSessionScanner;
+            const result = yield* scanner.scanForImport;
+            expect(result.candidates).toHaveLength(2);
+            expect(result.candidates.find((row) => row.path === registered)).toMatchObject({
+              title: "Composition",
+              threadCount: 0,
+            });
+            expect(result.excluded).toEqual(
+              expect.arrayContaining([
+                { path: scratch, reason: "scratch" },
+                { path: missing, reason: "missing" },
+                { path: homeDir, reason: "protected" },
+              ]),
+            );
+            const choices = result.candidates.find((row) => row.path === checkout)?.conversations;
+            expect(choices).toHaveLength(2);
+            const older = choices![1]!.key;
+            const titles = (root: string, keys?: string[]) =>
+              scanner.recentThreads(root, [], keys).pipe(
+                Stream.runCollect,
+                Effect.map((rows) =>
+                  Array.from(rows).flatMap((row) =>
+                    row._tag === "Importable" ? [row.thread.title] : [],
+                  ),
+                ),
+              );
+            expect(yield* titles(checkout)).toEqual(["Recent"]);
+            expect(yield* titles(checkout, [older])).toEqual(["Older"]);
+            expect(yield* titles(checkout, [])).toEqual([]);
+            expect(yield* titles(registered, [older])).toEqual([]);
+            const summary = yield* scanner.scan;
+            expect(summary.excluded).toBeUndefined();
+            expect(summary.candidates[0]?.conversations).toBeUndefined();
+          }).pipe(
+            Effect.provide(layerScannerTest({ claudeHomePath, codexHomePath })),
+            Effect.provideService(HostProcess.HomeDirectory, homeDir),
+          );
+        }),
     );
 
     it.effect("imports Codex chats moved from a scratch folder into a Codex project", () =>
@@ -2088,7 +2329,7 @@ describe("parseAgentSessionTranscript", () => {
     expect(thread?.title).toBe("Rename the fixture constant.");
   });
 
-  it("titles a Pi import after the request, not the skill Pi expanded ahead of it", () => {
+  it("uses the request as the Pi import title after expanded files or skills", () => {
     const skill =
       '<skill name="fixture-review" location="/fixture/skills/fixture-review/SKILL.md">\nReferences are relative to /fixture/skills/fixture-review.\n\nReview the fixture.\n</skill>';
     const parse = (prompt: string) =>
@@ -2110,6 +2351,18 @@ describe("parseAgentSessionTranscript", () => {
       "Rename the fixture constant.",
     );
     expect(parse(skill)?.title).toBe("/skill:fixture-review");
+
+    const prompt = [
+      '<file name="/demo/build.log">',
+      "error TS2322 near <file>",
+      "</file>",
+      '<file name="/demo/shot.png"></file>',
+      "Why did the build fail?",
+      "<file>\nexample\n</file>",
+    ].join("\n");
+    const thread = parse(prompt);
+    expect(thread?.title).toBe("Why did the build fail?");
+    expect(thread?.messages[0]?.text).toBe(prompt);
   });
 
   it("keeps Claude text and titles while dropping malformed and tool records", () => {

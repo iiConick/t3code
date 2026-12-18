@@ -1,3 +1,4 @@
+import { withPinnedContext } from "./projectBrain.logic";
 import * as Equal from "effect/Equal";
 import { skillContext } from "./companion/skills";
 import { screenForTurn } from "./companion/live";
@@ -110,7 +111,7 @@ import {
 } from "../../lib/composerContextRecords";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { threadEnvironment } from "../../state/threads";
+import { startComposerTurn, threadEnvironment } from "../../state/threads";
 import { vcsEnvironment } from "../../state/vcs";
 import { runMobileComposerTransition } from "./draftHeroTransition";
 import { useClientSettingsHydrated } from "../../hooks/useSettings";
@@ -231,6 +232,7 @@ type UsageLimitsPanel = ReturnType<typeof useUsageLimitsPanel>;
 type TimelineFollow = ReturnType<typeof useTimelineFollow>;
 
 interface ComposerSendInput {
+  readonly pinnedContext?: string;
   readonly workspaceMissing?: boolean;
   readonly environmentId: EnvironmentId;
   readonly routeThreadKey: string;
@@ -417,7 +419,7 @@ export function useComposerSend(input: ComposerSendInput) {
   const handleNewThread = useNewThreadHandler();
   const navigate = useNavigate();
   const clientSettingsHydrated = useClientSettingsHydrated();
-  const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
+  const startThreadTurn = useOrchestrationCommand(startComposerTurn, {
     reportFailure: false,
   });
   const uploadThreadFeedback = useOrchestrationCommand(threadEnvironment.uploadFeedback, {
@@ -1075,8 +1077,15 @@ export function useComposerSend(input: ComposerSendInput) {
       reviewComments: composerReviewCommentsSnapshot,
       threadContexts: composerThreadContextsSnapshot,
       environmentContexts: composerEnvironmentContextsSnapshot,
-      messageText: messageTextForSend,
     } = sendSnapshot;
+    // Pinned material is visible at the composer and travels as ordinary text to any provider.
+    // Keep the stored draft unchanged so a failed send can be retried without duplicating it.
+    const messageTextForSend = withPinnedContext(
+      sendSnapshot.messageText,
+      !directAnnotation && activeMessageCount === 0 && !promptAtSend.trimStart().startsWith("/")
+        ? input.pinnedContext
+        : undefined,
+    );
     let projectIsGitRepo = knownIsGitRepo;
     if (
       knownIsGitRepo === undefined &&

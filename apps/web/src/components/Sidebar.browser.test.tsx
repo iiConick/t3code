@@ -98,6 +98,14 @@ vi.mock("./sidebar/SidebarChrome", () => ({
   SidebarChromeFooter: () => null,
 }));
 
+// Tests for the original inbox explicitly select it. Folder tests use the fork's default.
+const inboxSettings = { ...DEFAULT_CLIENT_SETTINGS, projectChatsEnabled: false };
+function selectView(settings = inboxSettings) {
+  const previous = getClientSettings();
+  __setClientSettingsForTests(settings);
+  return { [Symbol.dispose]: () => __setClientSettingsForTests(previous) };
+}
+
 function project(id: string): Project {
   return {
     id: ProjectId.make(id),
@@ -115,14 +123,14 @@ function project(id: string): Project {
 describe("sidebar header new thread", () => {
   it.each([
     { mode: "normal", count: 2, shift: false, picker: true },
-    { mode: "boring", count: 1, shift: false, picker: false },
+    { mode: "projects", count: 1, shift: false, picker: false },
   ] as const)("$mode sidebar, $count projects, shift=$shift: picker=$picker", async (scenario) => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
-      boringSidebarEnabled: scenario.mode === "boring",
+      projectChatsEnabled: scenario.mode === "projects",
     });
     const projects = [project("active"), project("idle")].slice(0, scenario.count);
     const currentProjectRef = {
@@ -147,6 +155,10 @@ describe("sidebar header new thread", () => {
       </SidebarProvider>,
     );
 
+    for (const name of ["Dashboard", "Browse add-ons"]) {
+      await expect.element(screen.getByRole("button", { name, exact: true })).toBeVisible();
+    }
+
     await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }), {
       modifiers: scenario.shift ? ["Shift"] : [],
     });
@@ -169,7 +181,7 @@ describe("sidebar numbered jumps", () => {
     stack.defer(() => useComposerDraftStore.setState(initial, true));
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    __setClientSettingsForTests(inboxSettings);
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     const web = project("web");
     vi.mocked(useProjects).mockReturnValue([web]);
@@ -235,6 +247,7 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads
   it("does not re-render thread rows when a quick Mod shortcut opens and focuses the terminal", async () => {
+    using _view = selectView();
     using stack = new DisposableStack();
     const activeProject = project("active");
     const threads = Array.from({ length: 5 }, (_, index) => threadShell(activeProject.id, index));
@@ -314,7 +327,7 @@ describe("sidebar render isolation", () => {
 
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarProjectSortOrder: "manual" });
+    __setClientSettingsForTests({ ...inboxSettings, sidebarProjectSortOrder: "manual" });
 
     const previousScopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
     useUiStateStore.getState().setSidebarProjectScopeKeys([]);
@@ -473,7 +486,7 @@ describe("sidebar render isolation", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    __setClientSettingsForTests({ ...inboxSettings, sidebarWorkingShelfEnabled: false });
 
     const activeProject = project("active");
     const threads = ["aa", "ba", "ca", "da"].map((activeOrderKey, index) => ({
@@ -581,7 +594,7 @@ describe("sidebar settle sweep", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    __setClientSettingsForTests({ ...inboxSettings, sidebarWorkingShelfEnabled: false });
 
     const activeProject = project("active");
     const threads = ["aa", "ba", "ca", "da"].map((activeOrderKey, index) => ({
@@ -702,8 +715,184 @@ describe("sidebar thread click", () => {
   });
 });
 
+describe("project chats", () => {
+  it("loads a folder with only older chats on demand and limits the request to that project", async () => {
+    using _view = selectView(DEFAULT_CLIENT_SETTINGS);
+    using stack = new DisposableStack();
+    const research = project("Older research");
+    const { environmentId, id: projectId } = research;
+    const before = "2026-09-01T00:00:00.000Z";
+    const imported = makeThreadFixture({
+      environmentId,
+      projectId,
+      id: ThreadId.make("import:codex:older"),
+      title: "Prior research",
+      settledOverride: "settled",
+      settledAt: "2026-01-01T00:00:00.000Z",
+    });
+    vi.mocked(useProjects).mockReturnValue([research, project("Empty")]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([]);
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          environmentId,
+          {
+            scratchWorkspaceRoot: null,
+            shellThreadFamilies: false,
+          } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+    const originalShelf = vi.mocked(shelfHooks.useOlderSettledShelf).getMockImplementation()!;
+    const requested = vi.fn();
+    using _shelf = vi.spyOn(shelfHooks, "useOlderSettledShelf").mockImplementation((input) => {
+      if (input.expanded && input.visibleCount > 0) requested(input.scopes);
+      return {
+        ...originalShelf(input),
+        environments: new Map([
+          [
+            environmentId,
+            {
+              older: { before, beforeMs: Date.parse(before), counts: new Map([[projectId, 1]]) },
+              pages: { reads: [], status: "ready" as const, frontier: null },
+            },
+          ],
+        ]),
+      };
+    });
+    const expanded = useUiStateStore.getState().projectExpandedById;
+    stack.defer(() => useUiStateStore.setState({ projectExpandedById: expanded }));
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    expect(screen.container.querySelectorAll("[data-project-folder]")).toHaveLength(1);
+    expect(requested).not.toHaveBeenCalled();
+    await screen.getByRole("button", { name: "Show 1 more" }).click();
+    expect(requested).toHaveBeenCalledWith([{ environmentId, projectIds: [projectId] }]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([imported]);
+    await act(() => useUiStateStore.setState({ projectExpandedById: { ...expanded } }));
+    await expect.element(screen.getByText("Prior research").first()).toBeInTheDocument();
+    await expect
+      .poll(() => screen.container.querySelector('[data-sidebar-row$=":history"]'))
+      .toBeNull();
+  });
+
+  it("keeps mixed statuses and imported history in one chronological folder and switches back to the inbox", async () => {
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.appendChild(style);
+    stack.defer(() => style.remove());
+    using _view = selectView(DEFAULT_CLIENT_SETTINGS);
+    const music = {
+      ...project("Soundboard"),
+      projectIcon: { kind: "emoji" as const, emoji: "🎵" },
+    };
+    const research = {
+      ...project("Research"),
+      projectIcon: { kind: "emoji" as const, emoji: "📚" },
+    };
+    const names = [
+      "Signal routing",
+      "Audio buffer size",
+      "Keyboard shortcuts",
+      "Export settings",
+      "Import MIDI tracks",
+      "Session playback",
+      "Mixer layout",
+      "First prototype",
+    ];
+    const history = names.map((title, index) =>
+      makeThreadFixture({
+        environmentId: music.environmentId,
+        projectId: music.id,
+        title,
+        id: ThreadId.make("music-" + index),
+        latestUserMessageAt: new Date(Date.UTC(2026, 10, 20 - index)).toISOString(),
+        ...(index === 1 || index >= 5
+          ? { settledOverride: "settled" as const, settledAt: "2026-12-01T00:00:00.000Z" }
+          : {}),
+        ...(index === 2 ? { pinnedAt: "2026-12-02T00:00:00.000Z" } : {}),
+        ...(index === 3
+          ? {
+              snoozedAt: "2025-01-01T00:00:00.000Z",
+              snoozedUntil: "2099-01-01T00:00:00.000Z",
+            }
+          : {}),
+      }),
+    );
+    const imported = makeThreadFixture({
+      projectId: research.id,
+      environmentId: research.environmentId,
+      id: ThreadId.make("import:codex:literature"),
+      title: "Literature review",
+      settledOverride: "settled",
+      settledAt: "2026-10-01T00:00:00.000Z",
+    });
+    vi.mocked(useProjects).mockReturnValue([music, research]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([imported, ...history.toReversed()]);
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([
+        [
+          music.environmentId,
+          {
+            scratchWorkspaceRoot: null,
+            shellThreadFamilies: false,
+          } as unknown as EnvironmentServerConfig,
+        ],
+      ]),
+    );
+    const expanded = useUiStateStore.getState().projectExpandedById;
+    stack.defer(() => useUiStateStore.setState({ projectExpandedById: expanded }));
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const folder = () =>
+      [...screen.container.querySelectorAll<HTMLButtonElement>("[data-project-folder]")].find(
+        (button) => button.textContent?.includes("Soundboard"),
+      )!;
+    const rows = () =>
+      [...screen.container.querySelectorAll<HTMLElement>("[data-thread-item]")].filter((row) =>
+        row.dataset.threadItem?.includes("music-"),
+      );
+    await expect.element(screen.getByText("Literature review").first()).toBeInTheDocument();
+    expect(screen.container.querySelector('[data-sidebar-row="shelf:settled"]')).toBeNull();
+    expect(rows().map((row) => row.dataset.sidebarSection)).toEqual([
+      "active",
+      "settled",
+      "pinned",
+      "snoozed",
+      "active",
+      "settled",
+    ]);
+    expect(rows().map((row) => names.find((title) => row.textContent?.includes(title)))).toEqual(
+      names.slice(0, 6),
+    );
+    await userEvent.click(folder());
+    expect(rows()).toHaveLength(0);
+    await userEvent.click(folder());
+    await screen.getByRole("button", { name: "Show 2 more" }).click();
+    await expect.poll(() => rows().length).toBe(8);
+    await screen.getByRole("button", { name: "Show less" }).click();
+    await expect.poll(() => rows().length).toBe(6);
+    await screen.getByRole("button", { name: "Show inbox", exact: true }).click();
+    await expect
+      .poll(() => screen.container.querySelectorAll("[data-project-folder]").length)
+      .toBe(0);
+    expect(screen.container.querySelector('[data-sidebar-row="shelf:settled"]')).not.toBeNull();
+    await screen.getByRole("button", { name: "Show project chats", exact: true }).click();
+    await expect.poll(() => rows().length).toBe(6);
+    expect(imported.settledOverride).toBe("settled");
+  });
+});
+
 describe("sidebar settled pagination", () => {
   it("retries a failed page without revealing another one", async () => {
+    using _view = selectView();
     // Threads below `loaded` are listed; a page past them fails while `failing` is set.
     let loaded = 0;
     let failing = false;
@@ -779,6 +968,7 @@ describe("sidebar settled pagination", () => {
 
   // regression: #55393 one offline environment's failed page blocked revealing rows other environments already loaded
   it("reveals loaded rows while another environment's page has failed", async () => {
+    using _view = selectView();
     const originalShelf = vi.mocked(shelfHooks.useOlderSettledShelf).getMockImplementation()!;
     using _shelf = vi.spyOn(shelfHooks, "useOlderSettledShelf").mockImplementation((input) => ({
       ...originalShelf(input),
@@ -831,6 +1021,44 @@ describe("sidebar settled pagination", () => {
     await act(() => more().click());
 
     await expect.poll(settledRows).toBe(35);
+  });
+});
+
+describe("sidebar settled placement", () => {
+  // regression: #57384 a settled thread showed in Active while its environment's config was missing
+  it("keeps a settled thread in Settled while its environment's config has not loaded", async () => {
+    using _view = selectView();
+    const activeProject = project("active");
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      makeThreadFixture({
+        environmentId: activeProject.environmentId,
+        projectId: activeProject.id,
+        id: ThreadId.make("settled-thread"),
+        title: "Settled thread",
+        settledOverride: "settled",
+        settledAt: "2026-01-01T00:00:00.000Z",
+      }),
+    ]);
+    vi.mocked(useServerConfigs).mockReturnValue(new Map());
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const shelf = () =>
+      screen.container.querySelector<HTMLElement>('[data-sidebar-row="shelf:settled"]');
+    await expect.poll(shelf).not.toBeNull();
+    if (shelf()!.getAttribute("aria-expanded") === "false") await act(() => shelf()!.click());
+
+    await expect
+      .poll(
+        () =>
+          screen.container.querySelectorAll(
+            '[data-sidebar-parent="shelf:settled"][data-sidebar-row]:not([data-sidebar-row="settled:more"])',
+          ).length,
+      )
+      .toBe(1);
   });
 });
 
@@ -1059,7 +1287,7 @@ describe("sidebar thread card layout", () => {
     stack.defer(() => style.remove());
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarRowLayout: layout });
+    __setClientSettingsForTests({ ...inboxSettings, sidebarRowLayout: layout });
     const shortProject = project("web");
     const longName = "a-project-name-long-enough-to-crowd-any-line-it-is-placed-on";
     const remoteId = EnvironmentId.make("remote");
@@ -1257,7 +1485,7 @@ describe("sidebar thread card layout", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    __setClientSettingsForTests(inboxSettings);
     const proj = project("t3code");
     const workingWithSubagents = makeThreadFixture({
       environmentId: proj.environmentId,
@@ -1356,6 +1584,7 @@ describe("sidebar thread card layout", () => {
 describe("sidebar thread group collapse", () => {
   // regression: #51884 toggling a group in Snoozed collapsed the same group in Active above it
   it("expands a group in Snoozed without collapsing it in Active", async () => {
+    using _view = selectView();
     using stack = new DisposableStack();
     for (const key of ["t3code:sidebar:collapsed-groups", "t3code:sidebar:snoozed-expanded"]) {
       const previous = window.localStorage.getItem(key);
@@ -1426,6 +1655,7 @@ describe("sidebar thread group collapse", () => {
 
 describe("sidebar thread hover card", () => {
   it("lays a right-to-left machine name out right to left", async () => {
+    using _view = selectView();
     using stack = new DisposableStack();
     const activeProject = project("active");
     const machineName = "حاسوب المكتب الرئيسي في الطابق الثاني";
@@ -1456,6 +1686,7 @@ describe("sidebar thread hover card", () => {
 describe("sidebar thread project name", () => {
   // regression: #57096 a thread in a repository's subfolder project showed the repository's name
   it("names a subfolder project, not its repository group, on the thread row", async () => {
+    using _view = selectView();
     const repositoryIdentity = {
       canonicalKey: "github.com/example-org/demo-repo",
       locator: {

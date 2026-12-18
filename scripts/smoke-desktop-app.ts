@@ -34,6 +34,7 @@ const artifactsDir = NodePath.resolve(values["artifacts-dir"] ?? "desktop-launch
 
 const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-desktop-launch-"));
 const t3Home = NodePath.join(home, "t3");
+const upstreamHome = NodePath.join(home, "upstream-profile");
 NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
 NodeFS.copyFileSync(FIXTURE_DB, NodePath.join(t3Home, "userdata/statev2.sqlite"));
 
@@ -90,7 +91,9 @@ try {
         ...process.env,
         XDG_CONFIG_HOME: NodePath.join(home, ".config"),
         XDG_DATA_HOME: NodePath.join(home, ".local/share"),
-        T3CODE_HOME: t3Home,
+        // Simulate an existing T3 installation. The fork must read only the seeded iiConick profile.
+        T3CODE_HOME: process.env.IICONICK_RELEASE === "1" ? upstreamHome : t3Home,
+        IICONICK_HOME: t3Home,
         T3CODE_TELEMETRY_ENABLED: "false",
         T3CODE_DISABLE_AUTO_UPDATE: "true",
       },
@@ -112,6 +115,26 @@ try {
     step = "opening the thread";
     await thread.click();
     await page.getByText(THREAD_MESSAGE).waitFor({ timeout: STEP_TIMEOUT_MS });
+    if (process.env.IICONICK_RELEASE === "1") {
+      step = "checking desktop profile isolation";
+      if (NodeFS.existsSync(upstreamHome)) {
+        throw new Error("The packaged fork wrote to an inherited T3CODE_HOME.");
+      }
+      step = "opening the community gallery";
+      await page
+        .getByRole("button", { name: "Dashboard", exact: true })
+        .click({ timeout: STEP_TIMEOUT_MS });
+      await page
+        .getByRole("button", { name: "Studio", exact: true })
+        .click({ timeout: STEP_TIMEOUT_MS });
+      await page.locator("[data-studio]").waitFor({ timeout: STEP_TIMEOUT_MS });
+      await page
+        .getByRole("button", { name: "Community", exact: true })
+        .click({ timeout: STEP_TIMEOUT_MS });
+      await page
+        .getByRole("button", { name: "Share add-on", exact: true })
+        .waitFor({ timeout: STEP_TIMEOUT_MS });
+    }
   } catch (error) {
     try {
       NodeFS.mkdirSync(artifactsDir, { recursive: true });

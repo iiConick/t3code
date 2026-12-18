@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.iiconick.code</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>iiConick Code</name>
+  <summary>Work with coding agents using project notes and community add-ons</summary>
+  <developer id="io.github.iiconick">
+    <name>iiConick</name>
+  </developer>
+  <description>
+    <p>
+      Give coding agents shared context, customize your dashboard, and share
+      reusable prompts, skills and dashboard cards in the community gallery.
+      This independent fork is not affiliated with T3 Tools, Inc.
+    </p>
+  </description>
+  <launchable type="desktop-id">iiconick-code.desktop</launchable>
+  <icon type="stock">iiconick-code</icon>
+  <provides><binary>iiconick-code</binary></provides>
+  <categories><category>Development</category></categories>
+  <url type="homepage">https://github.com/iiConick/t3code</url>
+  <url type="vcs-browser">https://github.com/iiConick/t3code</url>
+</component>

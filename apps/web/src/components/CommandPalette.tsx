@@ -78,6 +78,7 @@ import {
   LinkIcon,
   MessageSquareIcon,
   PaletteIcon,
+  PawPrintIcon,
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
@@ -87,6 +88,9 @@ import {
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
+  GlobeIcon,
+  LayoutDashboardIcon,
+  PuzzleIcon,
   WorkflowIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
@@ -135,6 +139,7 @@ import { threadEnvironment } from "../state/threads";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
+import { chatGPTDotName, DOT_PRODUCT_NAME, useChatGPTDot } from "../browser/useChatGPTDot";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { useScratchProject } from "../hooks/useScratchProject";
@@ -146,23 +151,21 @@ import { useSetEnvironmentPinned } from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
 import {
-  useEnvironmentProviders,
+  readEnvironmentProviders,
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "../state/environments";
 import {
+  readVisibleThreadShells,
   useAnyEnvironmentHiding,
-  useDescendantSubagentShells,
   useHiddenThreadKeys,
   useEnvironmentThreadRefs,
   useProjects,
-  useQuietThreadProjection,
   useServerConfigs,
-  useVisibleThreadShells,
+  useThreadHasSubagents,
   waitForProject,
 } from "../state/entities";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
-import { hasAnyThreadSubagents } from "@t3tools/client-runtime/state/thread-subagents";
 import { filterSearchableThreads } from "@t3tools/client-runtime/state/thread-search";
 import {
   resolveThreadActionProjectRef,
@@ -529,9 +532,7 @@ function OpenCommandPaletteDialog(props: {
     setHighlightedItemValue(null);
   }
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
-  const boringSidebarEnabled = useClientSettings((settings) =>
-    settings.labsWarningAccepted ? settings.boringSidebarEnabled : null,
-  );
+  const projectChatsEnabled = useClientSettings((settings) => settings.projectChatsEnabled);
   const moveWorkspace = useAtomCommand(projectEnvironment.moveThreadWorkspace, {
     reportFailure: false,
   });
@@ -636,16 +637,12 @@ function OpenCommandPaletteDialog(props: {
         messages,
       )
     : null;
-  // Exclude subagents, delegated tasks, side chats, workflow steps, and departed copies so opening a project lands on a top-level thread.
-  const threads = filterSearchableThreads(useVisibleThreadShells());
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const providersByEnvironment = useEnvironmentProviders();
-  const activeThreadRefForSubagents = activeThread
+  const activeThreadRefForActions = activeThread
     ? scopeThreadRef(activeThread.environmentId, activeThread.id)
     : null;
-  const activeThreadProjection =
-    useQuietThreadProjection(activeThreadRefForSubagents)?.projection ?? null;
-  const activeDescendantSubagentShells = useDescendantSubagentShells(activeThreadRefForSubagents);
+  const chatGPTDot = useChatGPTDot(activeThreadRefForActions, primaryEnvironmentId);
+  const activeThreadHasSubagents = useThreadHasSubagents(activeThreadRefForActions);
   const { changeThemeItem, changeAppearanceItem, themeEditorItem } = useCommandPaletteThemeItems();
   const portForwardItem = useCommandPalettePortForwardItem({
     activeThread: activeThread ?? null,
@@ -1052,7 +1049,8 @@ function OpenCommandPaletteDialog(props: {
         )
       : null;
     const now = new Date().toISOString();
-    const openableThreads = threads.filter(
+    // Exclude subagents, delegated tasks, side chats, workflow steps, and departed copies so opening a project lands on a top-level thread.
+    const openableThreads = filterSearchableThreads(readVisibleThreadShells()).filter(
       (thread) => thread.settledOverride !== "settled" && !effectiveSnoozed(thread, { now }),
     );
     const latestThread = groupedProjectKeys
@@ -1697,6 +1695,7 @@ function OpenCommandPaletteDialog(props: {
       searchTerms: ["find", "search", "browser", "preview", "page"],
       icon: <TextSearchIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "preview.find",
+      shortcutContext: { previewFocus: true },
       run: async () => {
         dispatchPreviewAction("find");
       },
@@ -1721,15 +1720,11 @@ function OpenCommandPaletteDialog(props: {
               project.environmentId === promptLinkProjectRef?.environmentId &&
               project.id === promptLinkProjectRef.projectId,
           ),
-          providers:
-            (promptLinkProjectRef
-              ? providersByEnvironment.get(promptLinkProjectRef.environmentId)
-              : undefined) ?? [],
           threadModelSelection: activeThread?.modelSelection ?? null,
           threadStarted: threadHasStarted(activeThread),
         };
   const plainPromptLink = promptLinkInput
-    ? composerPromptLink({ ...promptLinkInput, withContext: false })
+    ? composerPromptLink({ ...promptLinkInput, providers: [], withContext: false })
     : null;
   if (promptLinkInput !== null && plainPromptLink !== null) {
     actionItems.push({
@@ -1741,17 +1736,25 @@ function OpenCommandPaletteDialog(props: {
       run: () => copyPromptLink(plainPromptLink),
     });
     if (promptLinkRepositoryOf(promptLinkInput.project) !== null) {
-      const contextLink = composerPromptLink({ ...promptLinkInput, withContext: true });
-      if (contextLink !== null) {
-        actionItems.push({
-          kind: "action",
-          value: "action:copy-prompt-link-with-context",
-          searchTerms: ["copy", "share", "prompt", "link", "repository", "model"],
-          title: gt`Copy prompt link with repo and model`,
-          icon: <LinkIcon className={ITEM_ICON_CLASS} />,
-          run: () => copyPromptLink(contextLink),
-        });
-      }
+      actionItems.push({
+        kind: "action",
+        value: "action:copy-prompt-link-with-context",
+        searchTerms: ["copy", "share", "prompt", "link", "repository", "model"],
+        title: gt`Copy prompt link with repo and model`,
+        icon: <LinkIcon className={ITEM_ICON_CLASS} />,
+        // Provider statuses change on every push, so the link reads them when picked.
+        run: async () => {
+          const contextLink = composerPromptLink({
+            ...promptLinkInput,
+            providers:
+              (promptLinkProjectRef
+                ? readEnvironmentProviders(promptLinkProjectRef.environmentId)
+                : undefined) ?? [],
+            withContext: true,
+          });
+          if (contextLink !== null) await copyPromptLink(contextLink);
+        },
+      });
     }
   }
 
@@ -1819,11 +1822,7 @@ function OpenCommandPaletteDialog(props: {
     const hasSubagents =
       activeThread.pendingBackgroundTasks.some((task) => task.kind === "subagent") ||
       (activeThread.runningSubagentCount ?? 0) > 0 ||
-      hasAnyThreadSubagents({
-        currentThreadId: activeThread.id,
-        projection: activeThreadProjection,
-        shells: activeDescendantSubagentShells,
-      });
+      activeThreadHasSubagents;
     actionItems.push({
       kind: "action",
       value: "action:open-thread-subagents",
@@ -1981,21 +1980,31 @@ function OpenCommandPaletteDialog(props: {
 
   actionItems.push(themeEditorItem);
 
-  if (boringSidebarEnabled !== null) {
+  if (chatGPTDotName) {
     actionItems.push({
       kind: "action",
-      value: "action:toggle-boring-sidebar",
-      title: boringSidebarEnabled ? gt`Turn off boring sidebar` : gt`Turn on boring sidebar`,
-      searchTerms: [
-        "toggle boring sidebar",
-        "group by project",
-        "project folders",
-        gt`Boring sidebar (group by project)`,
-      ],
-      icon: <FolderIcon className={ITEM_ICON_CLASS} />,
-      run: () => updateClientSettings({ boringSidebarEnabled: !boringSidebarEnabled }),
+      value: "action:chatgpt-dot",
+      title: chatGPTDotName,
+      description: DOT_PRODUCT_NAME,
+      searchTerms: ["ChatGPT", "Dot", chatGPTDotName],
+      icon: <PawPrintIcon className={ITEM_ICON_CLASS} />,
+      run: () => chatGPTDot.open(),
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:toggle-boring-sidebar",
+    title: projectChatsEnabled ? gt`Show inbox` : gt`Show project chats`,
+    searchTerms: [
+      "toggle boring sidebar",
+      "group by project",
+      "project folders",
+      gt`Project chats`,
+    ],
+    icon: <FolderIcon className={ITEM_ICON_CLASS} />,
+    run: () => updateClientSettings({ projectChatsEnabled: !projectChatsEnabled }),
+  });
 
   if (environments.some((environment) => environment.serverConfig !== null)) {
     actionItems.push({
@@ -2069,6 +2078,80 @@ function OpenCommandPaletteDialog(props: {
       );
     },
   });
+
+  actionItems.push(
+    {
+      kind: "action",
+      value: "action:dashboard",
+      searchTerms: ["dashboard", "board", "widgets", "home", "customize"],
+      title: gt`Open dashboard`,
+      icon: <LayoutDashboardIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "dashboard.open",
+      run: async () => {
+        await navigate({ to: "/dashboard", search: {} });
+      },
+    },
+    {
+      kind: "action",
+      value: "action:studio",
+      searchTerms: [
+        "agent",
+        "command center",
+        "missions",
+        "parallel",
+        "workflows",
+        "playground",
+        "research",
+        "pup",
+        "apps",
+      ],
+      title: gt`Open Agent Studio`,
+      icon: <LayoutDashboardIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/dashboard", search: { view: "missions" } });
+      },
+    },
+    {
+      kind: "action",
+      value: "action:addons",
+      searchTerms: [
+        "gallery",
+        "marketplace",
+        "skill",
+        "add-on",
+        "addons",
+        "widget",
+        "dashboard",
+        "import",
+        "share",
+        "checklist",
+      ],
+      title: gt`Browse add-ons`,
+      icon: <PuzzleIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/dashboard", search: { view: "gallery" } });
+      },
+    },
+    {
+      kind: "action",
+      value: "action:community",
+      searchTerms: [
+        "community",
+        "gallery",
+        "marketplace",
+        "public",
+        "install",
+        "add-ons",
+        "skills",
+        "share",
+      ],
+      title: gt`Browse community add-ons`,
+      icon: <GlobeIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/dashboard", search: { view: "community" } });
+      },
+    },
+  );
 
   if (workflowsReachable) {
     actionItems.push({
@@ -2421,7 +2504,9 @@ function OpenCommandPaletteDialog(props: {
         return;
       }
       const latestThread = getLatestThreadForProject(
-        threads.filter((thread) => thread.environmentId === existing.environmentId),
+        filterSearchableThreads(readVisibleThreadShells()).filter(
+          (thread) => thread.environmentId === existing.environmentId,
+        ),
         existing.id,
         clientSettings.sidebarThreadSortOrder,
       );
@@ -3194,7 +3279,8 @@ function OpenCommandPaletteDialog(props: {
     const matchingItem =
       isJump || isNewThread
         ? displayedGroups
-            .flatMap((group) => group.items)
+            // A setting row only shows its keybinding; pressing those keys never opens the setting.
+            .flatMap((group) => (group.value === "settings-search" ? [] : group.items))
             .find((item) => item.shortcutCommand === command)
         : undefined;
     if (isJump || matchingItem) {

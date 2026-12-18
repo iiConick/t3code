@@ -1,3 +1,4 @@
+import { DocumentContextToolbar } from "./FileSelectionToolbar";
 import { useAtomValue } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
@@ -7,12 +8,11 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 
 
 import {
   decodeMarkdownFragmentId,
-  githubHeadingSlug,
   legacyMarkdownFragmentId,
+  markdownHeadingSlug,
   renderedMarkdownFragmentId,
   SANITIZED_FRAGMENT_PREFIX,
 } from "~/components/chat/markdownFragments";
-import { hastPlainTextDeep } from "~/components/chat/markdownHast.logic";
 import { Spinner } from "~/components/ui/spinner";
 import { useClientSettings } from "~/hooks/useSettings";
 import { serverEnvironment } from "~/state/server";
@@ -222,9 +222,7 @@ export function collectChunkFragments(
   if (typeof rawId === "string") {
     const id = renderedMarkdownFragmentId(rawId);
     const slug =
-      node.type === "element" && HEADING_TAG.test(node.tagName)
-        ? githubHeadingSlug(hastPlainTextDeep(node))
-        : "";
+      node.type === "element" && HEADING_TAG.test(node.tagName) ? markdownHeadingSlug(node) : "";
     const derived =
       slug !== "" &&
       (id === slug || (id.startsWith(`${slug}-`) && /^\d+$/.test(id.slice(slug.length + 1))));
@@ -646,6 +644,7 @@ export function ChunkedMarkdown(props: {
       onClickCapture={handleFragmentClickCapture}
       onKeyDown={selectRenderedContentOnSelectAll}
     >
+      <DocumentContextToolbar container={container} name={props.relativePath} />
       <LegendList<ChunkItem>
         // The panel keeps this mounted across threads; the initial index only applies on mount.
         key={positionKey}

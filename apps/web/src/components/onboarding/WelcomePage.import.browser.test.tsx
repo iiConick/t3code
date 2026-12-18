@@ -31,6 +31,7 @@ const state = vi.hoisted(() => ({
   providers: null as unknown,
   config: null as unknown,
   candidates: null as unknown,
+  excluded: [] as { path: string; reason: string }[],
   createProject: vi.fn(),
   importThreads: vi.fn(),
   refreshProviders: vi.fn(),
@@ -144,7 +145,14 @@ vi.mock(import("../../onboarding/useProjectScans"), async (original) => {
         state.scan({ environmentId });
         return {
           environmentId,
-          data: (state.scanPending ? null : { candidates, truncated: false }) as never,
+          data: (state.scanPending
+            ? null
+            : {
+                candidates,
+                truncated: false,
+                excluded: state.excluded,
+                scannedAt: new Date(NOW).toISOString(),
+              }) as never,
           isPending: state.scanPending,
           error: state.scanError,
           refresh: state.refreshScan,
@@ -370,6 +378,7 @@ function setup() {
   state.refreshLinkState.mockReset();
   state.scanError = null;
   state.scanPending = false;
+  state.excluded = [];
   state.runningTerminalIds = Atom.make<ReadonlyArray<string>>([]).pipe(Atom.keepAlive);
   for (const command of [state.openTerminal, state.writeTerminal, state.closeTerminal]) {
     command.mockReset().mockResolvedValue(AsyncResult.success(undefined));
@@ -422,6 +431,107 @@ it("completes accepted imports when permission is revoked after the final server
   expect(state.importThreads).toHaveBeenCalledOnce();
   expect(state.completeOnboarding).toHaveBeenCalledOnce();
   expect(state.onDone).toHaveBeenCalledOnce();
+});
+
+it("continues a large selection with only the deferred chats and stops without progress", async () => {
+  using _now = setup();
+  const conversations = ["one", "two", "three"].map((key) => ({
+    key,
+    provider: "codex" as const,
+    lastActiveAt: new Date(NOW - 60_000).toISOString(),
+  }));
+  appAtomRegistry.set(candidatesAtom(), [
+    candidate("/projects/first", { conversations, threadCount: 3 }),
+  ]);
+  const deferredBatch = AsyncResult.success({
+    importedCount: 0,
+    skippedCount: 1,
+    deferredConversationKeys: ["three"],
+  });
+  state.importThreads
+    .mockResolvedValueOnce(
+      AsyncResult.success({
+        importedCount: 2,
+        skippedCount: 1,
+        deferredConversationKeys: ["three"],
+      }),
+    )
+    .mockResolvedValueOnce(deferredBatch);
+  await using _screen = await mountWelcome();
+  await click("Import 1 project and start");
+  await vi.waitFor(() => expect(state.onDone).toHaveBeenCalledOnce());
+  expect(state.createProject).toHaveBeenCalledOnce();
+  expect(state.importThreads).toHaveBeenCalledTimes(2);
+  expect(state.importThreads).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      input: expect.objectContaining({ conversationKeys: ["three"] }),
+    }),
+  );
+});
+
+it("reviews skipped folders and imports only the chosen older conversation", async () => {
+  using _now = setup();
+  state.excluded = [{ path: "/Downloads/scratch", reason: "scratch" }];
+  appAtomRegistry.set(candidatesAtom(), [
+    candidate("/projects/music", {
+      title: "Soundboard",
+      git: { remoteKey: "example/music", repository: "studio/music" },
+      threadCount: 3,
+      conversations: [
+        {
+          key: "one",
+          provider: "codex",
+          title: "Audio routing",
+          lastActiveAt: new Date(NOW - 60_000).toISOString(),
+        },
+        {
+          key: "two",
+          provider: "codex",
+          title: "Keyboard shortcuts",
+          lastActiveAt: new Date(NOW - 120_000).toISOString(),
+        },
+        {
+          key: "old",
+          provider: "codex",
+          title: "First recording",
+          lastActiveAt: new Date(NOW - 60 * 86400000).toISOString(),
+        },
+      ],
+    }),
+  ]);
+  await using _screen = await render(
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <WelcomePage environmentId={primaryId} onDone={state.onDone} reviewProjects />
+    </RegistryContext.Provider>,
+  );
+  await vi.waitFor(() => button("Import 1 project and start"));
+  expect(pageText()).toContain("Soundboard");
+  await click("Skipped folders1");
+  expect(pageText()).toContain("No Git repository or Codex registration");
+  await click("Conversations2 / 3Last 30 days");
+  const check = (title: string) =>
+    [...document.querySelectorAll("label")]
+      .find((element) => element.textContent?.includes(title))!
+      .querySelector<HTMLElement>('[role="checkbox"]')!;
+  expect(check("First recording").getAttribute("aria-checked")).toBe("false");
+  await click("All dates");
+  expect(check("First recording").getAttribute("aria-checked")).toBe("true");
+  await click("Last 30 days");
+  expect(check("First recording").getAttribute("aria-checked")).toBe("false");
+  await click("Project only");
+  expect(check("Audio routing").getAttribute("aria-checked")).toBe("false");
+  await act(async () => check("First recording").click());
+  expect(check("First recording").getAttribute("aria-checked")).toBe("true");
+  await click("Import 1 project and start");
+  await vi.waitFor(() => expect(state.onDone).toHaveBeenCalledOnce());
+  expect(state.importThreads).toHaveBeenCalledWith(
+    expect.objectContaining({
+      input: expect.objectContaining({
+        expectedWorkspaceRoot: "/projects/music",
+        conversationKeys: ["old"],
+      }),
+    }),
+  );
 });
 
 it("leaves the Settings import with Back or Escape without importing or finishing setup", async () => {

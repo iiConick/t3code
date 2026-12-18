@@ -14,6 +14,24 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The upstream matrix uses the maintainers' Blacksmith fleet. On this fork,
+  # use the existing CI trigger to check the registry on a standard runner.
+  # Native builds and their verification run in community-release.yml.
+  community:
+    if: github.repository == 'iiConick/t3code'
+    name: Gallery service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Verify public listing and privacy rules
+        working-directory: services/community-gallery
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          node --test test/registry.test.mjs
+
   # Skips jobs a pull request cannot affect: a web change does not run the
   # server shards, a server change does not run the mobile tests, and the macOS
   # lint (~6.7x a Linux minute) runs only for native mobile sources.
@@ -21,6 +39,7 @@ jobs:
   # their dependents. Pushes to main still run every Linux job. Detection fails
   # open: if the diff cannot be resolved, everything runs.
   changes:
+    if: github.repository != 'iiConick/t3code'
     name: Changes
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
@@ -60,6 +79,7 @@ jobs:
   # the whole workspace. The `Check` job at the end of this file passes only
   # when every other job passes or was skipped by `changes`.
   lint:
+    if: github.repository != 'iiConick/t3code'
     permissions:
       contents: read
       id-token: write
@@ -113,6 +133,9 @@ jobs:
       - name: Check generated Linear GraphQL operations
         run: vp run --filter @t3tools/issue-tracker-linear generate --check
 
+      - name: Check generated HTML preview assets
+        run: vp run html-render:generate --check
+
       - name: Check i18n catalogs
         run: vp run i18n:check
 
@@ -126,7 +149,7 @@ jobs:
       id-token: write
     name: Build
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
+    if: ${{ github.repository != 'iiConick/t3code' && !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 10
     steps:
@@ -279,7 +302,7 @@ jobs:
       id-token: write
     name: Test
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.test != 'false' }}
+    if: ${{ github.repository != 'iiConick/t3code' && !cancelled() && needs.changes.outputs.test != 'false' }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 10
     steps:
@@ -406,7 +429,7 @@ jobs:
       id-token: write
     name: Test Web ${{ matrix.shard }}
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.test_web != 'false' }}
+    if: ${{ github.repository != 'iiConick/t3code' && !cancelled() && needs.changes.outputs.test_web != 'false' }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 10
     strategy:
@@ -465,6 +488,7 @@ jobs:
   # The shards are the longest jobs, so they gate themselves instead of waiting
   # ~15s for `changes`: a shard the change cannot affect stops after checkout.
   test_server:
+    if: github.repository != 'iiConick/t3code'
     permissions:
       contents: read
       id-token: write
@@ -629,7 +653,7 @@ jobs:
   rust:
     name: Rust
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    if: ${{ github.repository != 'iiConick/t3code' && !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 10
     steps:
@@ -663,7 +687,7 @@ jobs:
   mobile_native_static_analysis:
     name: Mobile Native Static Analysis
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.mobile_native != 'false' }}
+    if: ${{ github.repository != 'iiConick/t3code' && !cancelled() && needs.changes.outputs.mobile_native != 'false' }}
     runs-on: blacksmith-6vcpu-macos-27
     timeout-minutes: 10
     steps:
@@ -696,7 +720,7 @@ jobs:
       id-token: write
     name: Release Smoke
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.release_smoke != 'false' }}
+    if: ${{ github.repository != 'iiConick/t3code' && !cancelled() && needs.changes.outputs.release_smoke != 'false' }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
     steps:
@@ -724,7 +748,7 @@ jobs:
   # branch protection, so a cancelled run must still produce a failing check.
   check:
     name: Check
-    if: ${{ always() }}
+    if: ${{ github.repository != 'iiConick/t3code' && always() }}
     needs:
       [
         changes,

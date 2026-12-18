@@ -5,6 +5,7 @@ import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -19,6 +20,7 @@ import {
   checkCodexProviderStatus,
   codexCustomEndpoint,
   codexRoutesSpendNativeQuota,
+  codexSupportedRuntimeModes,
   makeCodexSkillsProbe,
   mapCodexModelCapabilities,
 } from "./CodexProvider.ts";
@@ -37,6 +39,8 @@ function makeFakeCodexAppServers() {
     busy: false,
     polled: Deferred.makeUnsafe<void>(),
     holdAccount: false,
+    pluginsUnavailable: false,
+    scansBeforePlugins: 0,
     accountRequested: Deferred.makeUnsafe<void>(),
   };
   const spawner = ChildProcessSpawner.make((command) =>
@@ -107,7 +111,38 @@ function makeFakeCodexAppServers() {
                   ? Deferred.succeed(startupWork.accountRequested, undefined)
                   : respond(frame.id, { account: null, requiresOpenaiAuth: true });
               }
+              if (frame.method === "plugin/installed") {
+                if (startupWork.pluginsUnavailable) {
+                  return Queue.offer(
+                    output,
+                    new TextEncoder().encode(
+                      `${JSON.stringify({ id: frame.id, error: { code: -32601, message: "Method not found" } })}\n`,
+                    ),
+                  );
+                }
+                return respond(frame.id, {
+                  marketplaces: [
+                    {
+                      name: "remote",
+                      plugins: [
+                        {
+                          id: "example@remote",
+                          name: "example",
+                          enabled: true,
+                          installed: true,
+                          source: { type: "remote" },
+                          installPolicy: "AVAILABLE",
+                          authPolicy: "ON_USE",
+                        },
+                      ],
+                    },
+                  ],
+                });
+              }
               helper.requests.push(frame.params);
+              const pluginsReady =
+                !startupWork.pluginsUnavailable &&
+                helper.requests.length > startupWork.scansBeforePlugins;
               return respond(frame.id, {
                 data: (frame.params?.cwds ?? []).map((cwd) => ({
                   cwd,
@@ -120,6 +155,18 @@ function makeFakeCodexAppServers() {
                       description: "",
                       scope: "repo",
                     },
+                    ...(pluginsReady
+                      ? [
+                          {
+                            name: "example:analyze",
+                            pluginId: "example@remote",
+                            path: "/plugins/example/skills/analyze/SKILL.md",
+                            enabled: true,
+                            description: "",
+                            scope: "user",
+                          },
+                        ]
+                      : []),
                   ],
                 })),
               });
@@ -140,7 +187,7 @@ function makeFakeCodexAppServers() {
 
 it.effect("reuses one Codex skills helper per launch until it idles out", () =>
   Effect.gen(function* () {
-    const { helpers, spawner } = makeFakeCodexAppServers();
+    const { helpers, spawner, startupWork } = makeFakeCodexAppServers();
     const providerScope = yield* Scope.make();
     const probe = yield* makeCodexSkillsProbe().pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -151,8 +198,8 @@ it.effect("reuses one Codex skills helper per launch until it idles out", () =>
         Effect.map((skills) => skills.map((skill) => skill.name)),
       );
 
-    assert.deepStrictEqual(yield* read("/alpha"), ["skill-in-/alpha"]);
-    assert.deepStrictEqual(yield* read("/beta"), ["skill-in-/beta"]);
+    assert.deepStrictEqual(yield* read("/alpha"), ["skill-in-/alpha", "example:analyze"]);
+    assert.deepStrictEqual(yield* read("/beta"), ["skill-in-/beta", "example:analyze"]);
     assert.strictEqual(helpers.length, 1);
     assert.deepStrictEqual(helpers[0]!.requests, [
       { cwds: ["/alpha"], forceReload: true },
@@ -160,6 +207,8 @@ it.effect("reuses one Codex skills helper per launch until it idles out", () =>
     ]);
 
     // Another home is another launch identity; the previous helper retires at once.
+    // A CLI without plugin/installed must still return its local skills.
+    startupWork.pluginsUnavailable = true;
     assert.deepStrictEqual(yield* read("/alpha", "/home-b"), ["skill-in-/alpha"]);
     assert.strictEqual(helpers.length, 2);
     assert.strictEqual(helpers[0]!.closed, true);
@@ -179,6 +228,34 @@ it.effect("reuses one Codex skills helper per launch until it idles out", () =>
 
     yield* Scope.close(providerScope, Exit.void);
     assert.strictEqual(helpers[3]!.closed, true);
+  }).pipe(Effect.provideService(HostProcess.Platform, "linux")),
+);
+
+it.effect("rescans until remote Codex skills arrive and keeps local skills on timeout", () =>
+  Effect.gen(function* () {
+    const { helpers, spawner, startupWork } = makeFakeCodexAppServers();
+    const probe = yield* makeCodexSkillsProbe().pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    );
+    const read = Effect.fnUntraced(function* (cwd: string) {
+      const fiber = yield* probe({ binaryPath: "codex", cwd, environment: {} }).pipe(
+        Effect.map((skills) => skills.map((skill) => skill.name)),
+        Effect.forkChild,
+      );
+      // Allow the fake transport to process each response between clock ticks.
+      yield* TestClock.adjust("250 millis").pipe(
+        Effect.repeat({ times: 39, until: () => fiber.pollUnsafe() !== undefined }),
+      );
+      assert.isDefined(fiber.pollUnsafe(), "the skills probe must finish within ten seconds");
+      return yield* Fiber.join(fiber);
+    });
+    startupWork.scansBeforePlugins = 2;
+    assert.deepStrictEqual(yield* read("/alpha"), ["skill-in-/alpha", "example:analyze"]);
+    assert.strictEqual(helpers[0]!.requests.length, 3);
+
+    // An enabled plugin may have no skills at all.
+    startupWork.scansBeforePlugins = Infinity;
+    assert.deepStrictEqual(yield* read("/beta"), ["skill-in-/beta"]);
   }).pipe(Effect.provideService(HostProcess.Platform, "linux")),
 );
 
@@ -378,4 +455,20 @@ it("reports native quota only for an OpenAI login on a native route", () => {
   );
   assert.strictEqual(codexCustomEndpoint({ openai_base_url: "https://chatgpt.com/x" }), undefined);
   assert.strictEqual(codexCustomEndpoint({}), undefined);
+});
+
+it("offers only the modes whose sandbox Codex's managed requirements allow", () => {
+  assert.deepStrictEqual(
+    codexSupportedRuntimeModes({
+      requirements: { allowedSandboxModes: ["read-only", "workspace-write"] },
+    }),
+    ["approval-required", "auto-accept-edits", "auto"],
+  );
+  assert.deepStrictEqual(
+    codexSupportedRuntimeModes({ requirements: { allowedSandboxModes: ["workspace-write"] } }),
+    ["auto-accept-edits", "auto"],
+  );
+  assert.strictEqual(codexSupportedRuntimeModes({ requirements: null }), undefined);
+  assert.strictEqual(codexSupportedRuntimeModes({ requirements: {} }), undefined);
+  assert.strictEqual(codexSupportedRuntimeModes(undefined), undefined);
 });

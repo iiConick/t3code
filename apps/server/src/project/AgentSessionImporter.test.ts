@@ -30,7 +30,7 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import * as ServerConfig from "../config.ts";
-import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapter.ts";
+import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as EffectOutbox from "../orchestration-v2/EffectOutbox.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -387,8 +387,10 @@ const makeImporter = Effect.fn(function* (
           Layer.succeed(
             AgentSessionScanner.AgentSessionScanner,
             AgentSessionScanner.AgentSessionScanner.of({
-              scan: Effect.die("unused in AgentSessionImporter tests"),
+              scan: Effect.succeed({ candidates: [], scannedAt: timestamp }),
+              scanForImport: Effect.succeed({ candidates: [], scannedAt: timestamp, excluded: [] }),
               recentThreads: () => Stream.fromIterable(candidates),
+              readHistory: () => Effect.succeed(null),
             }),
           ),
           Layer.succeed(
@@ -578,9 +580,14 @@ it.effect("counts only new threads when re-importing cached and recovered transc
       { _tag: "Duplicate", source: duplicate },
       fresh,
       { _tag: "Skipped" },
+      { _tag: "Skipped", deferredKey: "older" },
     ]);
 
-    expect(yield* repeated.run).toEqual({ importedCount: 1, skippedCount: 1 });
+    expect(yield* repeated.run).toEqual({
+      importedCount: 1,
+      skippedCount: 2,
+      deferredConversationKeys: ["older"],
+    });
     expect(yield* events.read({ threadId: importId(recovered) }).pipe(Stream.runCollect)).toEqual(
       before,
     );

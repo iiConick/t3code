@@ -139,17 +139,20 @@ import {
   FileSurfaceFailure,
   FileSurfaceLoading,
 } from "./fileSurfaceChrome";
+import { useCaptureContext } from "../chat/ProjectBrain";
 import SourceFilePreview, { type ReadOnlySourceQuoteSelection } from "./ReadOnlySourcePreview";
 import {
   type FileLineSelectionRange,
   FileSelectionToolbar,
   hasNonCollapsedEditorSelection,
   type ResolvedFileSelection,
+  selectedEditorText,
   resolveEditorSelectedLineRange,
   resolveMountedLineSelectionPlacement,
   resolveVisibleSelectionPlacement,
 } from "./FileSelectionToolbar";
 import LargeFilePreview from "./LargeFilePreview";
+import { countLineBreaks } from "./fullFileText";
 import { FULL_TEXT_MAX_BYTES } from "./largeTextProtocol";
 import { resolveCenteredFileLineScrollTop } from "./fileLineReveal";
 import { DiffCommentAnnotation } from "../diffs/DiffCommentAnnotation";
@@ -987,6 +990,7 @@ function EditableFileSurface({
   onPendingChange,
   onEditorChange,
 }: EditableFileSurfaceProps) {
+  const capture = useCaptureContext();
   const diffThemeName = useDiffThemeName(resolvedTheme);
   const gt = useGT();
   const messages = useMessages();
@@ -1027,7 +1031,7 @@ function EditableFileSurface({
     // A reload from disk can remove the line a comment draft sits on; the draft would stay
     // hidden yet keep line selection and the comment button off for the whole file.
     // Lone CR breaks lines too, as the editor and resolveRevealLine count them.
-    const lineCount = contents.split(/\r\n|\r|\n/).length;
+    const lineCount = lineAnnotations.length ? countLineBreaks(contents) + 1 : 0;
     if (lineAnnotations.some((annotation) => annotation.lineNumber > lineCount)) {
       setLineAnnotations(
         lineAnnotations.flatMap((annotation) => {
@@ -1241,7 +1245,7 @@ function EditableFileSurface({
     const selections = editor.getViewState().selections;
     if (!hasNonCollapsedEditorSelection(selections)) return null;
     const text = currentContents();
-    const lineCount = text.split(/\r\n|\r|\n/).length;
+    const lineCount = countLineBreaks(text) + 1;
     const range = resolveEditorSelectedLineRange(selections, lineCount);
     if (!range) return null;
     const shadowRoot = scrollContainer.querySelector("diffs-container")?.shadowRoot;
@@ -1384,6 +1388,26 @@ function EditableFileSurface({
           toolbarElementRef={toolbarElementRef}
           resolveSelection={resolveEditorSelection}
           onQuote={quoteSelectedRange}
+          onCapture={
+            capture
+              ? ({ startLine, endLine }) => {
+                  const selected = selectedEditorText(
+                    currentContents(),
+                    editorRef.current?.getViewState().selections,
+                  );
+                  if (selected)
+                    capture(
+                      selected,
+                      relativePath +
+                        " · L" +
+                        startLine +
+                        (endLine > startLine ? "–" + endLine : ""),
+                    );
+                  editorRef.current?.setSelections([]);
+                  surfaceRef.current?.ownerDocument.defaultView?.getSelection()?.removeAllRanges();
+                }
+              : undefined
+          }
           onComment={commentSelectedRange}
         />
       </div>

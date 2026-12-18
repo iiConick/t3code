@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { DocumentContextToolbar } from "./FileSelectionToolbar";
 import { FilePasswordPrompt } from "./FilePasswordPrompt";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -216,7 +217,7 @@ function PdfPage(props: {
         aria-label={gt`Page ${{ number: String(index + 1) }}`}
         className="block h-full w-full"
       />
-      <div ref={text} data-pdf-text-layer />
+      <div ref={text} data-pdf-text-layer data-brain-page={index + 1} />
       {links.length ? (
         <div className="pointer-events-none absolute inset-0">
           {links.map((link) => {
@@ -316,6 +317,7 @@ export default function PdfViewer(props: {
   const [findError, setFindError] = useState<string | null>(null);
   const [match, setMatch] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
+  const [clipRegion, setClipRegion] = useState<HTMLDivElement | null>(null);
   const find = useRef<HTMLInputElement>(null);
   const findText = useRef<{ pdf: PDFDocumentProxy; pages: string[] } | null>(null);
   const zoomAnchor = useRef<{
@@ -685,9 +687,9 @@ export default function PdfViewer(props: {
       clearTimeout(timer);
     };
   }, [pdf, query]);
-  const nextMatch = () => {
+  const moveMatch = (direction: -1 | 1) => {
     if (!matches.length) return;
-    const next = (match + 1) % matches.length;
+    const next = (match + direction + matches.length) % matches.length;
     setMatch(next);
     showPage(matches[next]!);
   };
@@ -806,7 +808,7 @@ export default function PdfViewer(props: {
                     return;
                   event.preventDefault();
                   event.stopPropagation();
-                  nextMatch();
+                  moveMatch(event.shiftKey ? -1 : 1);
                 }}
               />
               <InputGroupAddon align="inline-end" inset="pill">
@@ -823,7 +825,7 @@ export default function PdfViewer(props: {
                     variant="ghost"
                     aria-label={gt`Next matching page`}
                     disabled={!matches.length}
-                    onClick={nextMatch}
+                    onClick={() => moveMatch(1)}
                   >
                     <ChevronDownIcon />
                   </Button>
@@ -846,7 +848,10 @@ export default function PdfViewer(props: {
           </div>
         ) : null}
         <div
-          ref={scroll}
+          ref={(node) => {
+            scroll.current = node;
+            setClipRegion(node);
+          }}
           role="region"
           aria-label={props.title}
           tabIndex={0}
@@ -862,6 +867,7 @@ export default function PdfViewer(props: {
           }}
           onKeyDown={ready ? selectRenderedContentOnSelectAll : undefined}
         >
+          {ready ? <DocumentContextToolbar container={clipRegion} name={props.title} /> : null}
           {error ? (
             <FileSurfaceFailure
               message={error}

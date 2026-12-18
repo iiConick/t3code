@@ -1,3 +1,10 @@
+import { communityRelease as builtForCommunity } from "@t3tools/shared/communityBuild";
+import {
+  COMMUNITY_FEED,
+  COMMUNITY_MANUAL,
+  communityFeed,
+  communityTarget,
+} from "./communityFeed.ts";
 import {
   DESKTOP_UPDATE_RESTART_MARKER_FILE,
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
@@ -369,11 +376,13 @@ function getAutoUpdateDisabledReason(args: {
   manualInstall: boolean;
   disabledByEnv: boolean;
   hasUpdateFeedConfig: boolean;
+  communityRelease: boolean;
 }): string | null {
   if (args.policy.mode === "off") {
     return args.policy.message ?? "Updates are turned off on this machine.";
   }
   if (!args.hasUpdateFeedConfig) {
+    if (args.communityRelease) return COMMUNITY_MANUAL;
     return "Automatic updates are not available because no update feed is configured.";
   }
   if (args.isDevelopment || !args.isPackaged) {
@@ -404,8 +413,7 @@ function isArm64HostRunningIntelBuild(runtimeInfo: DesktopRuntimeInfo): boolean 
   return runtimeInfo.hostArch === "arm64" && runtimeInfo.appArch === "x64";
 }
 
-/** @public */
-export const make = Effect.gen(function* () {
+export const makeForEdition = Effect.fnUntraced(function* (communityRelease: boolean) {
   const config = yield* DesktopConfig.DesktopConfig;
   const pool = yield* DesktopBackendPool.DesktopBackendPool;
   const sshEnvironment = yield* DesktopSshEnvironment.DesktopSshEnvironment;
@@ -418,7 +426,7 @@ export const make = Effect.gen(function* () {
   const desktopSettings = yield* DesktopAppSettings.DesktopAppSettings;
   const policy = yield* DesktopUpdatePolicy.DesktopUpdatePolicy;
   // Any user can set the mock flag, so it never replaces an administrator's update source.
-  const mockUpdates = config.mockUpdates && policy.message === null;
+  const mockUpdates = !communityRelease && config.mockUpdates && policy.message === null;
 
   const activeUpdateActionRef = yield* Ref.make<Option.Option<UpdateAction>>(Option.none());
   const installRunningBackendsRef = yield* Ref.make<
@@ -491,6 +499,15 @@ export const make = Effect.gen(function* () {
           )
       : false;
 
+  const forkTarget = communityTarget(environment.platform, environment.runtimeInfo.appArch);
+  const canUpdateFork =
+    forkTarget !== null &&
+    (environment.platform !== "linux" || (Option.isSome(config.appImagePath) && !isDebPackage)) &&
+    (policy.feedUrl === undefined || policy.feedUrl === COMMUNITY_FEED) &&
+    Option.exists(
+      appUpdateYmlConfig,
+      (feed) => feed.provider === "generic" && feed.url === COMMUNITY_FEED,
+    );
   const officialFeed = Option.exists(
     appUpdateYmlConfig,
     (feed) => feed.provider === "github" && feed.owner === "pingdotgg" && feed.repo === "t3code",
@@ -498,6 +515,7 @@ export const make = Effect.gen(function* () {
   // AUR also unpacks AppImages. Leave system-owned copies to their package manager.
   const userId = yield* HostProcess.UserId;
   const manualInstall =
+    !communityRelease &&
     (mockUpdates || officialFeed) &&
     environment.platform === "linux" &&
     environment.isPackaged &&
@@ -523,8 +541,10 @@ export const make = Effect.gen(function* () {
         isDebPackage,
         manualInstall,
         disabledByEnv: config.disableAutoUpdate,
-        hasUpdateFeedConfig:
-          Option.isSome(appUpdateYmlConfig) || mockUpdates || policy.feedUrl !== undefined,
+        communityRelease,
+        hasUpdateFeedConfig: communityRelease
+          ? canUpdateFork
+          : Option.isSome(appUpdateYmlConfig) || mockUpdates || policy.feedUrl !== undefined,
       }),
     );
   });
@@ -532,7 +552,7 @@ export const make = Effect.gen(function* () {
   // Without nightly, an install on that channel stays put until its user picks stable: moving it
   // silently would be a downgrade nobody asked for, and checking nightly would break the policy.
   const channelBlockedReason = (channel: DesktopUpdateChannel): Option.Option<string> =>
-    channel === "nightly" && !policy.allowNightly
+    channel === "nightly" && (communityRelease || !policy.allowNightly)
       ? Option.some(
           `${policy.message ?? "Nightly updates are turned off on this machine."} Switch to the stable channel to keep getting updates.`,
         )
@@ -618,8 +638,8 @@ export const make = Effect.gen(function* () {
     channel: DesktopUpdateChannel,
   ) {
     yield* Effect.annotateCurrentSpan({ channel });
-    const allowsPrerelease = channel === "nightly";
-    yield* electronUpdater.setChannel(channel);
+    const allowsPrerelease = !communityRelease && channel === "nightly";
+    yield* electronUpdater.setChannel(communityRelease ? "stable" : channel);
     yield* electronUpdater.setAllowPrerelease(allowsPrerelease);
     // An older build can lack migrations this one ran. Only a guarded track switch's own check
     // may offer one.
@@ -788,7 +808,7 @@ export const make = Effect.gen(function* () {
       }
       yield* setState(reduceDesktopUpdateStateOnDownloadStart(state));
       yield* electronUpdater.setDisableDifferentialDownload(
-        isArm64HostRunningIntelBuild(environment.runtimeInfo),
+        communityRelease || isArm64HostRunningIntelBuild(environment.runtimeInfo),
       );
       yield* logUpdaterInfo("downloading update");
       yield* electronUpdater.downloadUpdate;
@@ -1480,7 +1500,10 @@ export const make = Effect.gen(function* () {
         }
       }
 
-      if (mockUpdates) {
+      if (communityRelease) {
+        if (canUpdateFork && forkTarget)
+          yield* electronUpdater.setFeedURL(communityFeed(forkTarget));
+      } else if (mockUpdates) {
         yield* electronUpdater.setFeedURL({
           provider: "generic",
           url: `http://localhost:${config.mockUpdateServerPort}`,
@@ -1525,10 +1548,10 @@ export const make = Effect.gen(function* () {
       yield* electronUpdater.setAutoInstallOnAppQuit(false);
       yield* applyAutoUpdaterChannel(settings.updateChannel);
       yield* electronUpdater.setDisableDifferentialDownload(
-        isArm64HostRunningIntelBuild(environment.runtimeInfo),
+        communityRelease || isArm64HostRunningIntelBuild(environment.runtimeInfo),
       );
 
-      if (isArm64HostRunningIntelBuild(environment.runtimeInfo)) {
+      if (!communityRelease && isArm64HostRunningIntelBuild(environment.runtimeInfo)) {
         yield* logUpdaterInfo(
           "Apple Silicon host detected while running Intel build; updates will switch to arm64 packages",
         );
@@ -1570,7 +1593,9 @@ export const make = Effect.gen(function* () {
       if (Option.isSome(channelBlockedReason(nextChannel))) {
         return yield* new DesktopUpdateChannelManagedError({
           channel: nextChannel,
-          policyMessage: policy.message ?? "Your administrator manages T3 Code updates.",
+          policyMessage: communityRelease
+            ? "iiConick Code publishes stable updates only."
+            : (policy.message ?? "Your administrator manages T3 Code updates."),
         });
       }
       // A background check holds the updater only briefly, so wait it out instead of refusing.
@@ -1663,4 +1688,6 @@ export const make = Effect.gen(function* () {
   });
 });
 
+/** @public */
+export const make = makeForEdition(builtForCommunity);
 export const layer = Layer.effect(DesktopUpdates, make);

@@ -1,6 +1,9 @@
+import { communityRelease } from "@t3tools/shared/communityBuild";
 import { useAuth } from "@clerk/react";
 import { useAtomValue } from "@effect/atom-react";
 import type {
+  AgentSessionChoice,
+  AgentSessionExclusion,
   AgentSessionProjectCandidate,
   EnvironmentId,
   ProjectId,
@@ -58,6 +61,7 @@ import { completeOnboarding } from "../../onboarding/firstRun";
 import {
   groupOnboardingProjects,
   partitionOnboardingProjects,
+  RECENT_PROJECT_WINDOW_MS,
   onboardingProjectKey,
   resolveOnboardingLandingProject,
   isNewOnboardingProject,
@@ -391,7 +395,16 @@ export function WelcomePage({
                 </Button>
               </div>
             </div>
-            <TelemetryNotice environmentId={environmentId} />
+            {communityRelease ? (
+              <p className="mt-auto pt-8 text-xs leading-relaxed text-muted-foreground">
+                <T>
+                  iiConick Code is an unofficial fork. It is independent of T3 Tools, Inc. and is
+                  not endorsed or maintained by them.
+                </T>
+              </p>
+            ) : (
+              <TelemetryNotice environmentId={environmentId} />
+            )}
           </div>
         </div>
       </div>
@@ -1039,6 +1052,8 @@ function ProjectsSection({
     selected,
     selectedKeys,
     setSelectedKeys,
+    conversationSelections,
+    selectConversations,
     visibleImportError,
   } = projectImport;
   if (scan === undefined) return null;
@@ -1071,12 +1086,19 @@ function ProjectsSection({
       </WelcomeSection>
     );
   }
+  const excluded =
+    canWrite && scan.data?.excluded?.length ? (
+      <ExcludedFolders folders={scan.data.excluded} />
+    ) : null;
   if (candidates.length === 0) {
-    return scan.data?.truncated ? (
+    return scan.data?.truncated || excluded ? (
       <WelcomeSection title={gt`Projects`}>
-        <p className="text-xs leading-10 text-muted-foreground" role="status">
-          {m(SCAN_LIMIT_MESSAGE)}
-        </p>
+        {scan.data?.truncated ? (
+          <p className="text-xs leading-10 text-muted-foreground" role="status">
+            {m(SCAN_LIMIT_MESSAGE)}
+          </p>
+        ) : null}
+        {excluded}
       </WelcomeSection>
     ) : null;
   }
@@ -1179,10 +1201,24 @@ function ProjectsSection({
           <ScrollArea scrollFade className="mt-1 h-auto max-h-80">
             <div className="space-y-0.5 pr-3">
               <ImportCandidateList
-                candidates={candidates}
+                candidates={candidates.map((candidate) => ({
+                  ...candidate,
+                  picker:
+                    scan.data &&
+                    selectedKeys.has(candidate.key) &&
+                    candidate.conversations?.length ? (
+                      <ConversationPicker
+                        conversations={candidate.conversations}
+                        scannedAt={scan.data.scannedAt}
+                        selection={conversationSelections?.[candidate.key]}
+                        onChange={(keys) => selectConversations(candidate.key, keys)}
+                      />
+                    ) : null,
+                }))}
                 selectedKeys={selectedKeys}
                 onSelectionChange={setSelectedKeys}
               />
+              {excluded}
             </div>
           </ScrollArea>
         </fieldset>
@@ -1685,12 +1721,29 @@ function useProjectImport({
           : recentKeys.has(candidate.key),
       );
   const selectedKeys = new Set(selected.map((candidate) => candidate.key));
-  const setSelectedKeys = (keys: ReadonlySet<string>, { optedOut = false } = {}) =>
+  const conversationSelections = importSelection?.conversationSelections;
+  const setSelectedKeys = (
+    keys: ReadonlySet<string>,
+    {
+      optedOut = false,
+      selections = conversationSelections,
+    }: {
+      optedOut?: boolean;
+      selections?: WelcomeImportSelection["conversationSelections"];
+    } = {},
+  ) =>
     onImportSelectionChange({
       knownKeys: candidates.map((candidate) => candidate.key),
       keys: [...keys],
       optedOut,
+      ...(selections === undefined ? {} : { conversationSelections: selections }),
     });
+  const selectConversations = (key: string, keys: ReadonlyArray<string> | undefined) => {
+    const selections = { ...conversationSelections };
+    if (keys === undefined) delete selections[key];
+    else selections[key] = keys;
+    setSelectedKeys(selectedKeys, { selections });
+  };
 
   const canWrite = scans.every((scan) => writableEnvironments.has(scan.environmentId));
   const canImport = selected.every((candidate) =>
@@ -1805,35 +1858,56 @@ function useProjectImport({
           }
         }
 
-        if (!hasAccess()) {
-          stopForDeniedAccess();
-          return false;
-        }
-        const threadImportResult = await importThreads({
-          environmentId,
-          input: { projectId, expectedWorkspaceRoot: candidate.path },
-        });
-        if (importGeneration !== importGenerationRef.current) return false;
-        if (threadImportResult._tag === "Success") {
+        let conversationKeys = conversationSelections?.[candidate.key];
+        let remaining = conversationKeys?.length ?? candidate.conversations?.length ?? 0;
+        let projectSkipped = 0;
+        while (true) {
+          if (!hasAccess()) {
+            stopForDeniedAccess();
+            return false;
+          }
+          const result = await importThreads({
+            environmentId,
+            input: {
+              projectId,
+              expectedWorkspaceRoot: candidate.path,
+              ...(conversationKeys === undefined ? {} : { conversationKeys }),
+            },
+          });
+          if (importGeneration !== importGenerationRef.current) return false;
+          if (result._tag !== "Success") {
+            if (!isAtomCommandInterrupted(result)) {
+              projectAttempts.delete(candidate.key);
+              refreshEnvironments.add(environmentId);
+            }
+            break;
+          }
+          const { importedCount, skippedCount, deferredConversationKeys } = result.value;
           importedThreads.set(
             candidate.key,
-            (importedThreads.get(candidate.key) ?? 0) + threadImportResult.value.importedCount,
+            (importedThreads.get(candidate.key) ?? 0) + importedCount,
           );
-          skippedThreadCount += threadImportResult.value.skippedCount;
-          if (threadImportResult.value.importedCount > 0) {
+          if (importedCount > 0) {
             projectsWithImportedHistoryRef.current.set(
               candidate.key,
               scopeProjectRef(environmentId, projectId),
             );
           }
-          if (threadImportResult.value.skippedCount === 0) {
+          // Only a pass limit warrants another request. A shrinking list guarantees progress.
+          projectSkipped += skippedCount;
+          if (deferredConversationKeys?.length && deferredConversationKeys.length < remaining) {
+            projectSkipped -= deferredConversationKeys.length;
+            remaining = deferredConversationKeys.length;
+            conversationKeys = deferredConversationKeys;
+            continue;
+          }
+          if (projectSkipped === 0) {
             importedProjectsCount += 1;
             importedProjects.set(candidate.key, scopeProjectRef(environmentId, projectId));
           }
-        } else if (!isAtomCommandInterrupted(threadImportResult)) {
-          projectAttempts.delete(candidate.key);
-          refreshEnvironments.add(environmentId);
+          break;
         }
+        skippedThreadCount += projectSkipped;
       }
       return true;
     };
@@ -1893,6 +1967,8 @@ function useProjectImport({
     selected,
     selectedKeys,
     setSelectedKeys,
+    conversationSelections,
+    selectConversations,
     visibleImportError,
     runImport,
     finishAfterImport,
@@ -1900,6 +1976,7 @@ function useProjectImport({
 }
 
 type ImportCandidate = AgentSessionProjectCandidate & {
+  readonly picker?: ReactNode;
   readonly environmentId: EnvironmentId;
   readonly key: string;
 };
@@ -2040,6 +2117,144 @@ function ImportRepositoryGroup({
   );
 }
 
+function ExcludedFolders({ folders }: { readonly folders: ReadonlyArray<AgentSessionExclusion> }) {
+  const gt = useGT();
+  const reasons: Record<AgentSessionExclusion["reason"], string> = {
+    scratch: gt`No Git repository or Codex registration`,
+    missing: gt`Folder missing or inaccessible`,
+    protected: gt`Reserved folder`,
+    worktree: gt`Main checkout unavailable`,
+  };
+  return (
+    <div className="mt-2 border-t border-border/50 pt-1">
+      <Collapsible>
+        <CollapsibleTrigger className="group flex w-full items-center gap-1.5 px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground">
+          <ChevronRightIcon className="size-3.5 transition-transform group-data-panel-open:rotate-90" />
+          <T>Skipped folders</T>
+          <span className="ml-auto tabular-nums">{folders.length}</span>
+        </CollapsibleTrigger>
+        <CollapsiblePanel>
+          {folders.map((folder) => (
+            <div key={folder.path} className="min-w-0 py-1 pl-7 text-xs">
+              <SharedTooltipTrigger
+                render={<span className="block min-w-0" />}
+                label={folder.path}
+                variant="path"
+              >
+                <ProjectPathText path={folder.path} />
+              </SharedTooltipTrigger>
+              <span className="text-muted-foreground">{reasons[folder.reason]}</span>
+            </div>
+          ))}
+        </CollapsiblePanel>
+      </Collapsible>
+    </div>
+  );
+}
+
+function ConversationPicker({
+  conversations,
+  scannedAt,
+  selection,
+  onChange,
+}: {
+  readonly conversations: ReadonlyArray<AgentSessionChoice>;
+  readonly scannedAt: string;
+  readonly selection: ReadonlyArray<string> | undefined;
+  readonly onChange: (keys: ReadonlyArray<string> | undefined) => void;
+}) {
+  const gt = useGT();
+  const locale = useLocale();
+  const [open, setOpen] = useState(false);
+  const now = Date.parse(scannedAt);
+  const selected = new Set(
+    selection ??
+      conversations.flatMap((item) => {
+        const active = Date.parse(item.lastActiveAt);
+        return active >= now - RECENT_PROJECT_WINDOW_MS && active <= now ? [item.key] : [];
+      }),
+  );
+  const count = conversations.filter((item) => selected.has(item.key)).length;
+  const date = open
+    ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" })
+    : null;
+  return (
+    <div className="mb-1 ml-8 mr-2 text-xs">
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <CollapsibleTrigger className="group flex w-full items-center gap-1.5 py-1 text-muted-foreground hover:text-foreground">
+          <ChevronRightIcon className="size-3.5 transition-transform group-data-panel-open:rotate-90" />
+          <T>Conversations</T>
+          <span className="tabular-nums">
+            {count} / {conversations.length}
+          </span>
+          <span className="ml-auto">
+            {selection === undefined
+              ? gt`Last 30 days`
+              : count === 0
+                ? gt`Project only`
+                : count === conversations.length
+                  ? gt`All dates`
+                  : null}
+          </span>
+        </CollapsibleTrigger>
+        <CollapsiblePanel>
+          <div className="border-l border-border/60 pl-2">
+            <div className="flex flex-wrap gap-1 py-1">
+              <Button size="xs" variant="ghost" onClick={() => onChange(undefined)}>
+                <T>Last 30 days</T>
+              </Button>
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => onChange(conversations.map((item) => item.key))}
+              >
+                <T>All dates</T>
+              </Button>
+              <Button size="xs" variant="ghost" onClick={() => onChange([])}>
+                <T>Project only</T>
+              </Button>
+            </div>
+            {open
+              ? conversations.map((item) => (
+                  <label
+                    key={item.key}
+                    className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted/40"
+                  >
+                    <Checkbox
+                      checked={selected.has(item.key)}
+                      onCheckedChange={(value) => {
+                        const next = new Set(selected);
+                        if (value) next.add(item.key);
+                        else next.delete(item.key);
+                        onChange([...next]);
+                      }}
+                    />
+                    {item.title ? (
+                      <SharedTooltipTrigger
+                        render={<span className="min-w-0 flex-1 truncate" />}
+                        label={item.title}
+                      >
+                        {item.title}
+                      </SharedTooltipTrigger>
+                    ) : (
+                      <span className="min-w-0 flex-1 truncate">{`${IMPORT_SOURCE_NAMES[item.provider]} · ${item.key.slice(0, 6)}`}</span>
+                    )}
+                    <time
+                      className="shrink-0 text-2xs text-muted-foreground"
+                      dateTime={item.lastActiveAt}
+                    >
+                      {date?.format(new Date(item.lastActiveAt))}
+                    </time>
+                  </label>
+                ))
+              : null}
+          </div>
+        </CollapsiblePanel>
+      </Collapsible>
+    </div>
+  );
+}
+
 function ProjectPathText({
   path,
   className,
@@ -2071,33 +2286,43 @@ function ImportCandidateRow({
   readonly checked: boolean;
   readonly onCheckedChange: (checked: boolean) => void;
 }) {
+  const alias =
+    candidate.title !== splitOnboardingProjectPath(candidate.path).name && candidate.title !== label
+      ? candidate.title
+      : undefined;
+  const displayName = alias && label ? `${alias} · ${label}` : (alias ?? label);
   return (
-    <label
-      className={cn(
-        "flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-muted/40 has-disabled:cursor-default",
-        nested && "pl-8",
-      )}
-    >
-      <Checkbox checked={checked} onCheckedChange={(value) => onCheckedChange(value === true)} />
-      <SharedTooltipTrigger
-        render={<span className="flex min-w-0 flex-1 items-baseline gap-2 truncate" />}
-        label={candidate.path}
-        variant="path"
+    <>
+      <label
+        className={cn(
+          "flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-muted/40 has-disabled:cursor-default",
+          nested && "pl-8",
+        )}
       >
-        {label !== undefined ? <span className="truncate text-sm font-medium">{label}</span> : null}
-        {path !== undefined ? (
-          <ProjectPathText
-            path={path}
-            className={label === undefined ? "text-xs" : "text-2xs text-muted-foreground"}
-          />
-        ) : null}
-      </SharedTooltipTrigger>
-      <ImportRowMeta
-        sources={nested ? null : candidate.sources}
-        threadCount={candidate.threadCount}
-        lastActiveAt={candidate.lastActiveAt}
-      />
-    </label>
+        <Checkbox checked={checked} onCheckedChange={(value) => onCheckedChange(value === true)} />
+        <SharedTooltipTrigger
+          render={<span className="flex min-w-0 flex-1 items-baseline gap-2 truncate" />}
+          label={candidate.path}
+          variant="path"
+        >
+          {displayName !== undefined ? (
+            <span className="truncate text-sm font-medium">{displayName}</span>
+          ) : null}
+          {path !== undefined ? (
+            <ProjectPathText
+              path={path}
+              className={displayName === undefined ? "text-xs" : "text-2xs text-muted-foreground"}
+            />
+          ) : null}
+        </SharedTooltipTrigger>
+        <ImportRowMeta
+          sources={nested ? null : candidate.sources}
+          threadCount={candidate.threadCount}
+          lastActiveAt={candidate.lastActiveAt}
+        />
+      </label>
+      {candidate.picker}
+    </>
   );
 }
 

@@ -1,3 +1,4 @@
+import { communityBuildDefines, communityBrandPlugins } from "../../scripts/lib/community-build.ts";
 import "vite-plus/test/config";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- tsdown needs the asset path when it reads this config.
 import * as NodePath from "node:path";
@@ -90,6 +91,7 @@ export default mergeConfig(
     },
     pack: {
       plugins: [
+        ...communityBrandPlugins,
         {
           // Every server module reads its version from this manifest import.
           name: "t3code:build-version",
@@ -149,6 +151,7 @@ export default mergeConfig(
         js: "#!/usr/bin/env node\n",
       },
       define: {
+        ...communityBuildDefines,
         __T3CODE_BUILD_CHANNEL__: JSON.stringify(cliBuildChannel),
         __T3CODE_TELEMETRY_CHANNEL__: JSON.stringify(telemetryChannel),
         __T3CODE_BUILD_RELAY_URL__: JSON.stringify(repoEnv.T3CODE_RELAY_URL?.trim() ?? ""),

@@ -51,6 +51,9 @@ T3 Code is an open-source control plane for coding agents. It gives the coding a
 ### Everyday workflow
 
 - [Working with threads](./thread-sidebar.md) — Starting threads, scratch threads, pinning, settling, snoozing, archiving, and side chats.
+- [Dashboards and add-ons](./dashboard.md) — Personal layouts, reusable skills, checklists and sharing across installations.
+- [Community gallery](./community-gallery.md) — Find, review, publish and withdraw public add-ons across servers.
+- [Second Brain and the context tray](./project-brain.md) — Project notes, selected excerpts, shared folders, pins and librarian reviews.
 - [Messages and context](./composer.md) — Composer formatting, attachments, queueing/steering, `@` threads/models, `#` PRs, `/goal`, stash, and rewind.
 - [Permission modes](./permission-modes.md) — Supervised, Auto-accept edits, Auto, Full access, push-hook prompts, and provider differences.
 - [Diffs and workspace files](./diffs.md) — Turn diffs, branch comparisons, commits view, file editor, and inline review comments.

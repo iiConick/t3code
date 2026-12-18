@@ -9,125 +9,70 @@ This branch runs from source. The downloads below belong to the upstream project
 ---
 
 <p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
-  </a>
+  <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="" />
 </p>
 
-<h1 align="center">T3 Code</h1>
+<h1 align="center">iiConick Code</h1>
 
-<p align="center">The open-source control plane for coding agents.</p>
+<p align="center">A desktop workspace for coding agents, reusable skills and project knowledge.</p>
 
 <p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
-  <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
-  <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
-  <a href="https://app.t3.codes">Web</a> ·
-  <a href="./docs/README.md">Docs</a> ·
-  <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
+  <a href="https://github.com/iiConick/t3code/releases/latest"><strong>Download the desktop app</strong></a> ·
+  <a href="https://t3-community-gallery.vercel.app">Browse the community gallery</a> ·
+  <a href="./docs/user/community-gallery.md">Share an add-on</a> ·
+  <a href="./docs/user/automatic-sync.md">Pair two computers</a>
 </p>
 
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
-</p>
+**Independent, unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code).** This project is not affiliated with, endorsed by or maintained by T3 Tools, Inc.
 
-T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
+## Download iiConick Code 2.1.1
 
-It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
+| Computer                     | Download                                                                                                                                                                                                                                               | How to open                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| Windows · Intel or AMD (x64) | [Windows installer](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.1/iiConick-Code-2.1.1-windows-x64.exe)                                                                                                                          | Run the installer.                                       |
+| Linux · Intel or AMD (x64)   | [AppImage](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.1/iiConick-Code-2.1.1-linux-x64.AppImage) · [Debian package](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.1/iiConick-Code-2.1.1-linux-x64.deb)     | Mark the AppImage executable or install the `.deb` file. |
+| Linux · ARM64                | [AppImage](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.1/iiConick-Code-2.1.1-linux-arm64.AppImage) · [Debian package](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.1/iiConick-Code-2.1.1-linux-arm64.deb) | Choose the ARM64 package that fits your distribution.    |
 
-## What you get
+These builds are unsigned. Windows may warn or block installation. To verify a download, compare its SHA-256 hash with [SHA256SUMS.txt](https://github.com/iiConick/t3code/releases/download/iiconick-v2.1.1/SHA256SUMS.txt) using `Get-FileHash` on Windows or `sha256sum` on Linux.
 
-- **Your subscriptions.** T3 Code does not resell tokens. It drives the agents you are already signed in to.
-- **Every agent in one place.** Change models in the middle of a thread. Let Claude hand a task to Codex.
-- **Desktop, web, and phone.** One server, and every client shows the same threads. There are apps for iOS and Android.
-- **Remote ready.** Run agents on any machine. Connect over your local network, Tailscale, or [T3 Connect](./docs/user/remote-access.md).
-- **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request with one button.
-- **Fast.** Performance is a feature here. We measure it, and we treat a dropped frame as a bug.
-- **Open.** Source code is MIT licensed. If you don't like something, fork it under your own branding (see [Trademarks and forks](#trademarks-and-forks)).
+There is no macOS installer for this version. The [release page](https://github.com/iiConick/t3code/releases/tag/iiconick-v2.1.1) includes source archives for developers.
 
-## Install
+## Try the community gallery
 
-### Desktop app
+1. Open the app. Choose **Start without an agent** to explore, or connect an [agent you already use](./docs/user/install.md#providers). You supply your own accounts and usage allowances.
+2. Open **Dashboard → Community**. Try **Evidence map** or **Prompt tune-up**. Review the full text and choose **Add to dashboard**.
+3. Edit your copy or select **Use in chat**. The app prepares a draft for you to review and send.
 
-[Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. You can also use a package manager:
+## Agent Studio
 
-| Platform       | Command                                                              |
-| -------------- | -------------------------------------------------------------------- |
-| macOS          | `brew install --cask t3-code`                                        |
-| Windows        | `winget install T3Tools.T3Code` or `scoop install extras/t3code`     |
-| Arch Linux     | `yay -S t3code-bin`                                                  |
-| Nix            | `nix profile add github:NixOS/nixpkgs/nixos-unstable#t3code`         |
-| Debian, Ubuntu | `.deb` from [Releases](https://github.com/pingdotgg/t3code/releases) |
+Open **Dashboard → Studio** to [plan agent teams and compare worktrees](./docs/user/agent-studio.md), [run model trials and record experiments](./docs/user/labs.md) or [turn chat selections into interactive apps](./docs/user/interactive-apps.md). To recover older messages from imported Codex chats, open [Brain → History](./docs/user/project-brain.md).
 
-If you haven't added the Extras bucket, run `scoop bucket add extras` before installing with Scoop.
+## What you can customize
 
-### Command line
+- **[Dashboards](./docs/user/dashboard.md)** · Build separate layouts for research, engineering and other projects. Move, resize, import and export cards.
+- **[Skill Studio](./docs/user/composer.md)** · Turn a highlighted prompt or response into a reusable skill. Review and edit the result before saving.
+- **[Second Brain and Context Tray](./docs/user/project-brain.md)** · Keep notes in ordinary files. Choose a local or synced folder and preview which context to include in a request.
+- **[Community gallery](./docs/user/community-gallery.md)** · Share skills and checklists across installations. Anyone can preview a listing on the web. Saving an add-on copies text and does not start an agent.
+- **[Project and thread organization](./docs/user/thread-sidebar.md)** · Group projects, bring in [existing agent sessions](./docs/user/welcome-page.md) and use the optional ChatGPT Dot shortcut with your own account.
 
-This installs the `t3` command. Run `t3` to start the server and open the web app.
+Try the [starter dashboard](https://t3-community-gallery.vercel.app/api/gallery?starter=1). Choose **Dashboard → Add-ons → Import** and keep the cards you want.
 
-```bash
-curl -fsSL https://t3.codes/install.sh | sh
-```
+## Set up a second computer
 
-On Windows, in PowerShell:
+Pair once in **Settings → Sharing & access → Automatic sync**. [Follow the pairing guide](./docs/user/automatic-sync.md) for projects, chat history, Markdown skills and dashboard layouts. For notebooks and optional manual transfers, see [Second Brain storage and snapshots](./docs/user/project-brain.md#manual-snapshots).
 
-```powershell
-irm https://t3.codes/install.ps1 | iex
-```
+## Your data and updates
 
-To try it once without an install, run `npx t3@latest`.
+The packaged desktop app starts with a separate `~/.iiconick-code` data folder. Set `IICONICK_HOME` before opening it to use another dedicated folder. The app leaves existing terminal commands alone and turns off upstream usage analytics. On Windows or AppImage with version 2.0.0 or newer, choose **Help → Check for Updates** and confirm installation when the download finishes. Version 1.0.0 needs a one-time manual install. For Debian packages and manual updates, use [this fork's releases](https://github.com/iiConick/t3code/releases).
 
-### Phone
+Opening Community contacts the public gallery. Publishing makes the fields you approve visible to everyone. Remove private details before publishing. Review instructions from other people before giving an agent access to a project or tools. [Learn about reporting, withdrawal and ownership](./docs/user/community-gallery.md).
 
-Get the app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code). Then follow [remote access](./docs/user/remote-access.md) to connect it to your computer.
+## For developers
 
-### Sign in to an agent
+- [Development setup](./docs/operations/00_development.md#first-checkout) and [architecture](./docs/internals/01_architecture.md)
+- [Packaging this fork](./docs/operations/community-release.md) and [gallery service](./services/community-gallery/README.md)
+- [Permissions](./docs/user/permission-modes.md) and [project documentation](./docs/README.md)
 
-T3 Code needs one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`.
+Some inherited documentation describes upstream hosted services, mobile clients and the official npm installer. Those are separate distributions. Use the desktop downloads above for this fork.
 
-[Provider setup](./docs/user/install.md#providers) has the steps for each agent. [Install T3 Code](./docs/user/install.md) covers nightly builds, AppImage, WSL, and NixOS.
-
-## "Wait, what are you selling me?"
-
-Nothing. We built T3 Code because we wanted the best possible development experience with agents. We were inspired by existing solutions like the Codex desktop app, Conductor, Claude Desktop and Cursor Glass, but none met our bar.
-
-We wanted something performant, remote-ready, and truly open. If we ever go the wrong direction, we want you to have everything you need to fork the source code and build the tool that you want, under your own name and branding.
-
-## Documentation
-
-- [Install and first run](./docs/user/install.md)
-- [Remote access from a phone or another machine](./docs/user/remote-access.md)
-- [Permission modes](./docs/user/permission-modes.md)
-- [Source control](./docs/user/source-control.md)
-- [Connect outside agents over MCP](./docs/user/outside-agents.md)
-- [FAQ](./docs/user/faq.md)
-
-[All docs](./docs/README.md) has the full list.
-
-## Contributing
-
-We have limited review capacity. Small, focused fixes are the most likely to be merged. Features need an approved discussion first.
-
-- Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you report a bug or open a pull request.
-- Put feature requests in [Ideas](https://github.com/pingdotgg/t3code/discussions/categories/ideas).
-- Build from source with the [development runbook](./docs/operations/00_development.md#first-checkout). The [architecture overview](./docs/internals/01_architecture.md) explains how it works.
-- Get help in [Discord](https://discord.gg/jn4EGJjrvv).
-
-## License
-
-The source code in this repository is licensed under the [MIT License](./LICENSE).
-
-## Trademarks and forks
-
-The MIT license applies **only to the source code**. It does not grant any rights to T3 Tools, Inc.'s trademarks, branding, or trade dress, including the **T3 Code** name, wordmark, logos, and application icons.
-
-If you fork, redistribute, or build on T3 Code's source code:
-
-- **Use your own branding.** Replace the T3 Code name, wordmark, logos, and application icons in any public fork, redistributed build, website, package, or app store listing.
-- **Be explicitly clear that your project is unofficial.** Do not use the T3 Code name, wordmark, logo, or branding in your own projects without making it unmistakably clear that your project is unofficial and not affiliated with or endorsed by T3 Tools, Inc.
-
-Using our name, wordmark, logo, or branding in a way that suggests official status or affiliation is trademark infringement and unlawful. **Any project indicating or implying that it is an official version of T3 Code when it is not will be pursued to the full extent of the law.**
-
-See [TRADEMARK.md](./TRADEMARK.md) for the full trademark and branding policy.
+The source is available under the [MIT License](./LICENSE). Upstream names and brand assets are governed by the [trademark policy](./TRADEMARK.md).

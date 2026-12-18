@@ -1,0 +1,20 @@
+{
+  "name": "t3-community-gallery",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "node local.mjs",
+    "moderate": "node moderate.mjs"
+  },
+  "dependencies": {
+    "@vercel/blob": "2.9.0"
+  },
+  "overrides": {
+    "zod": "4.6.7"
+  },
+  "engines": {
+    "node": ">=22.14"
+  }
+}

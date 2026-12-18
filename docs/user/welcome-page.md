@@ -35,8 +35,9 @@ Select **Set up** to scan the QR code for iOS or Android, then sign in to T3 Con
 
 T3 Code scans directories used by Claude Code, Codex, and Pi (turn on Pi under **Add more agents** to include Pi sessions).
 
-- Git repositories active in the last 30 days with at least three conversations are pre-selected (excluding already-added projects, Codex scratch directories, and `Downloads`). Use **Review all** to customize the selection.
-- Conversations active in the last 30 days are imported so you can continue them in T3 Code.
+- T3 Code lists registered Codex project folders even when they have no conversations. Inside `Documents/Codex` and `Downloads`, it includes Git checkouts and registered project folders. Expand **Skipped folders** to see why a folder was left out.
+- New Git repositories active in the last 30 days with at least three conversations are pre-selected. Use **Review all** to choose projects. Projects without Git appear under **Other folders**.
+- For each checked project, expand **Conversations**. The default is **Last 30 days**. Choose **All dates** to include older conversations found on this computer, or check individual conversations. **Project only** adds the folder without its history. The original conversations stay in place.
 
 ### Import limits
 
@@ -44,4 +45,4 @@ Conversation import is best-effort:
 
 - Keeps the first user prompt and the most recent visible user/assistant messages (up to 200 messages total), omitting tool activity and attachments.
 - Skips malformed/empty sessions, files over 4 GiB, sessions over 32 MiB of kept text/metadata, or sessions with over 100,000 records.
-- Each import pass reads up to 100 conversations and 4 GiB per project. Reopen the Welcome page and select the project in **Review all** to continue importing a larger batch; already-imported conversations are skipped.
+- Each pass reads up to 100 conversations and 4 GiB per project. T3 Code continues automatically with conversations deferred by those limits while the list gets smaller. To resume an interrupted import, select the project and date range again. T3 Code skips conversations it already imported.

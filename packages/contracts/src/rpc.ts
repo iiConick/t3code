@@ -130,6 +130,10 @@ import {
   WorkspaceTaskFolderInput,
   WorkspaceTaskFolderResult,
 } from "./workspaceFolders.ts";
+import { AddonGalleryInput, AddonGalleryResult, AddonGalleryError } from "./addonGallery.ts";
+import { DeviceSyncInput, DeviceSyncResult, DeviceSyncError } from "./deviceSync.ts";
+import { ProjectBrainInput, ProjectBrainResult, ProjectBrainError } from "./projectBrain.ts";
+import { SkillStudioInput, SkillStudioResult, SkillStudioError } from "./skillStudio.ts";
 import {
   AgentSessionImportInput,
   AgentSessionImportProjectChangedError,
@@ -554,6 +558,10 @@ export const WS_METHODS = {
   workspaceLayoutCommands: "workspace.layoutCommands",
   workspaceApproveLayoutCommands: "workspace.approveLayoutCommands",
   filesystemGetMetadata: "filesystem.getMetadata",
+  skillStudio: "skills.studio",
+  projectBrain: "project.brain",
+  deviceSync: "device.sync",
+  addonGallery: "addons.gallery",
   agentSessionsScan: "agentSessions.scan",
   agentSessionsImport: "agentSessions.import",
   assetsCreateUrl: "assets.createUrl",
@@ -1928,6 +1936,29 @@ const WsWorkspaceApproveLayoutCommandsRpc = Rpc.make(WS_METHODS.workspaceApprove
   error: Schema.Union([TaskFolderError, EnvironmentAuthorizationError]),
 });
 
+const WsAddonGalleryRpc = Rpc.make(WS_METHODS.addonGallery, {
+  payload: AddonGalleryInput,
+  success: AddonGalleryResult,
+  error: Schema.Union([AddonGalleryError, EnvironmentAuthorizationError]),
+});
+
+const WsDeviceSyncRpc = Rpc.make(WS_METHODS.deviceSync, {
+  payload: DeviceSyncInput,
+  success: DeviceSyncResult,
+  error: Schema.Union([DeviceSyncError, EnvironmentAuthorizationError]),
+});
+const WsProjectBrainRpc = Rpc.make(WS_METHODS.projectBrain, {
+  payload: ProjectBrainInput,
+  success: ProjectBrainResult,
+  error: Schema.Union([ProjectBrainError, EnvironmentAuthorizationError]),
+});
+
+const WsSkillStudioRpc = Rpc.make(WS_METHODS.skillStudio, {
+  payload: SkillStudioInput,
+  success: SkillStudioResult,
+  error: Schema.Union([SkillStudioError, EnvironmentAuthorizationError]),
+});
+
 const WsAgentSessionsScanRpc = Rpc.make(WS_METHODS.agentSessionsScan, {
   payload: AgentSessionScanInput,
   success: AgentSessionScanResult,
@@ -2931,6 +2962,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkspaceLayoutCommandsRpc,
   WsWorkspaceApproveLayoutCommandsRpc,
   WsFilesystemGetMetadataRpc,
+  WsSkillStudioRpc,
+  WsDeviceSyncRpc,
+  WsProjectBrainRpc,
+  WsAddonGalleryRpc,
   WsAgentSessionsScanRpc,
   WsAgentSessionsImportRpc,
   WsAssetsCreateUrlRpc,

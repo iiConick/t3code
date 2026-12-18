@@ -46,6 +46,7 @@ import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 import { useAccessEnvironment } from "./useAccessEnvironment";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { ManagedByOrganization } from "../ManagedPolicy";
+import { DeviceSyncSettings } from "./DeviceSyncSettings";
 import { LocalEnvironmentSetting } from "./LocalEnvironmentSetting";
 import { useSearchableSetting } from "./settingsSearch";
 import { ConnectDeviceApprovalSettings } from "./ConnectDeviceApprovalSettings";
@@ -1316,6 +1317,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     <>
       {accessEnvironmentPicker}
       {renameDialog}
+      {isPrimaryAccess && canManageLocalBackend && desktopBridge ? <DeviceSyncSettings /> : null}
       {accessEnvironmentId !== null ? (
         <>
           <SettingsSection

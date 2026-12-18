@@ -1,5 +1,6 @@
 import * as NodeOS from "node:os";
 
+import { communityRelease } from "@t3tools/shared/communityBuild";
 import { parsePersistedServerObservabilitySettings } from "@t3tools/shared/serverSettings";
 import { currentDesktopBootstrapToken } from "@t3tools/shared/desktopBootstrapToken";
 import {
@@ -577,6 +578,8 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       cwd: environment.backendCwd,
       env: {
         ...backendChildEnvPatch(),
+        // The server reads T3CODE_HOME before its bootstrap. Never inherit the upstream profile.
+        ...(communityRelease ? { T3CODE_HOME: environment.baseDir } : {}),
         ELECTRON_RUN_AS_NODE: "1",
         T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING: "1",
         T3CODE_CLI_PATH: Option.getOrUndefined(input.cliPath),

@@ -14,7 +14,7 @@ Threads don't require a project. Pick **No project** (or press `mod+alt+n` on we
 
 - Deleting a scratch thread leaves its folder on disk.
 - Git branch, worktree, and diff controls are hidden (and scratch threads are unavailable if your T3 data directory itself is inside a Git repo).
-- Choose **Turn into project** from the thread menu to promote the folder into a real project in place, then **Initialize Git** if needed.
+- Choose **Turn into project** from the thread menu to make the folder a project in place. To start a repository, choose **Initialize Git** in [Git actions](./source-control.md#show-git-actions).
 
 ### Start in the background and multi-model runs
 
@@ -32,6 +32,12 @@ If a turn fails because its workspace folder is missing, T3 pauses sending and s
 - **Continue without project** moves only this thread to an empty folder managed by T3 Code. Use **Move to project…** when you want to attach it to a project again.
 
 ## Sidebar layout and organization
+
+On web and desktop, **Project chats** shows conversations in collapsible project folders, newest activity first. Pinned, snoozed, settled, and imported chats appear alongside active ones. Their status and controls stay intact. Select **Show more** in a folder to see older chats. Use the **+** on a folder to start a chat there. To change its icon, right-click the folder and open **Project settings**.
+
+Use **Show inbox** beside Search for the original sections and thread groups. **Show project chats** switches back. Both actions are also in the command palette. The view is saved on this device.
+
+If your build has a **ChatGPT Dot** shortcut, select the paw below Search or find your dot by name in the command palette. In a local desktop thread it opens [ChatGPT Dots](https://chatgpt.com/dots) in the Browser panel. Sign in with the ChatGPT account that owns your dot. The panel uses your T3 browser profile and its [agent access settings](./browser.md#agent-browser-access). To keep your login in your regular browser, use the arrow beside the shortcut. Web, remote threads, and screens without a thread use your regular browser automatically. The shortcut sends no thread text or files to ChatGPT.
 
 - **Resize or hide** (web/desktop): Drag the sidebar's right edge past its minimum width to hide it; hover the left window edge and click or drag the handle to bring it back.
 - **Drop files onto a thread** (web/desktop): Drag files from your computer onto any thread row to open it and attach them to its composer.
@@ -115,7 +121,7 @@ Merging or closing a PR can settle the thread if you opened it there, checked it
 - **Usage limits**: When a provider hits a rate/usage limit (**Limited**), press **Resume** in an empty composer after reset (or send a message). If the provider reports a reset time, choose **Resume at reset** or **Snooze until reset**—or enable defaults in **Settings → Threads** (**Resume after usage limits** / **Snooze until limits reset**).
 - **Subagents**: Follow delegated work in the conversation or tap the agent count beside the collapsed work duration on mobile. On web and desktop, you can also use **Lineage** or the right panel's **Subagents** tab. With proactive panels enabled, the tab opens automatically when a new subagent starts. After you dismiss it, it stays closed until another subagent starts or you reopen it. Stopping a parent thread also stops its delegated subagents. Subagents started internally by the provider are read-only. Message the parent thread instead.
 - **Running dev servers** (web/desktop): The thread details card lists local servers started by the thread's terminals or Claude agent with their ports. Click one to open it in the browser panel, or **Stop** to end it (macOS/Linux only).
-- **Customize thread details**: Right-click the thread details card or open **Settings → Appearance → Thread details** to show/hide rows.
+- **Customize thread details**: Right-click the thread details card or open **Settings → Appearance → Thread details** to show or hide rows. [Git actions](./source-control.md#show-git-actions) is hidden by default on web and desktop.
 
 ## Open a thread beside the one you are in
 
