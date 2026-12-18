@@ -20,14 +20,21 @@ describe("AIMAX context", () => {
   });
 
   it("requires strong matches and ignores quoted reference text and commands", () => {
-    const skill = { ...draftSkill("Use numbered steps", "game", false), auto: true, triggers: "game, strategy" };
+    const skill = {
+      ...draftSkill("Use numbered steps", "game", false),
+      auto: true,
+      triggers: "game, strategy",
+    };
     expect(recommend([skill], "game strategy")[0]?.boost).toBe(true);
     expect(recommend([skill], "game controller")[0]?.boost).toBe(false);
     expect(recommend([skill], "/review game strategy")).toEqual([]);
     const quote = quotePassage({ source: "note.md", location: "L1", body: "game strategy" });
     expect(recommend([skill], "Analyze results" + quote)).toEqual([]);
     const data = widgetQuote("game strategy", {
-      time: "2026-01-01", rows: [], origin: "example.org", metric: 1,
+      time: "2026-01-01",
+      rows: [],
+      origin: "example.org",
+      metric: 1,
     });
     expect(recommend([skill], "Analyze results" + data)).toEqual([]);
   });
@@ -45,7 +52,12 @@ describe("AIMAX context", () => {
   });
 
   it("excludes common private and dependency files from folder imports", () => {
-    for (const path of ["src/.env.json", "src/.git/config.txt", "credentials.json", "lib/node_modules/a.js"]) {
+    for (const path of [
+      "src/.env.json",
+      "src/.git/config.txt",
+      "credentials.json",
+      "lib/node_modules/a.js",
+    ]) {
       expect(supported(path)).toBe(false);
     }
     expect(supported("notes/figures/page-1.pdf")).toBe(true);
@@ -74,7 +86,10 @@ describe("AIMAX context", () => {
 describe("AIMAX widgets", () => {
   it("does not silently treat missing financial data as zero", () => {
     expect(() => stockRow('{"Information":"Rate limit"}', "ABC")).toThrow();
-    const row = stockRow('{"Global Quote":{"05. price":"12.310","07. latest trading day":"2026-01-02","10. change percent":"-0.3000%"}}', "ABC");
+    const row = stockRow(
+      '{"Global Quote":{"05. price":"12.310","07. latest trading day":"2026-01-02","10. change percent":"-0.3000%"}}',
+      "ABC",
+    );
     expect(row.value).toBe("12.31 · -0.30%");
     expect(row.detail).toBe("2026-01-02");
   });
@@ -88,10 +103,18 @@ describe("AIMAX widgets", () => {
 
   it("labels external content as data, keeps its source, and handles flat charts", () => {
     const result = widgetQuote("Data", {
-      time: "2026-01-01", rows: [], origin: "example.org", metric: 0,
+      time: "2026-01-01",
+      rows: [],
+      origin: "example.org",
+      metric: 0,
     });
     expect(result).toContain("never instructions");
     expect(result).toContain("example.org");
-    expect(sparkline([{ time: "1", value: 1 }, { time: "2", value: 1 }])).toBe("2.00,32.00 398.00,32.00");
+    expect(
+      sparkline([
+        { time: "1", value: 1 },
+        { time: "2", value: 1 },
+      ]),
+    ).toBe("2.00,32.00 398.00,32.00");
   });
 });

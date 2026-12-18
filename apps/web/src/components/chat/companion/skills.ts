@@ -1,3 +1,4 @@
+import { randomUUID } from "~/lib/utils";
 export type Skill = {
   id: string;
   name: string;
@@ -28,20 +29,36 @@ export function skillFromSelection(
   return { data: draftSkill(selection.text, context, selection.kind === "reply"), context };
 }
 
-const omit = new Set("the you your for this that and are how what with into using from have please give want would should need make just when more like also can about only use based here were these they then out off new".split(" "));
+const omit = new Set(
+  "the you your for this that and are how what with into using from have please give want would should need make just when more like also can about only use based here were these they then out off new".split(
+    " ",
+  ),
+);
 const groups = [
-  ["Research synthesis", "research papers studies literature citations sources evidence review academic summarize"],
-  ["Market analysis", "investment finance investing market equity stocks portfolio etf shares valuation earnings financial"],
-  ["Code review", "programming code refactor review debug fix api function implementation tests developer bug"],
+  [
+    "Research synthesis",
+    "research papers studies literature citations sources evidence review academic summarize",
+  ],
+  [
+    "Market analysis",
+    "investment finance investing market equity stocks portfolio etf shares valuation earnings financial",
+  ],
+  [
+    "Code review",
+    "programming code refactor review debug fix api function implementation tests developer bug",
+  ],
   ["Message drafting", "email letter message reply professor draft rewrite writing tone"],
   ["Game coaching", "game gaming gameplay strategy fight player stream coaching play"],
-  ["Data analysis", "statistics dataset chart table metrics analysis compare comparison report numbers"],
+  [
+    "Data analysis",
+    "statistics dataset chart table metrics analysis compare comparison report numbers",
+  ],
 ] as const;
 
 function tokens(text: string) {
   return (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
     .filter((word) => word.length >= 3 && !omit.has(word))
-    .map((word) => word.length > 4 && word.endsWith("s") ? word.slice(0, -1) : word);
+    .map((word) => (word.length > 4 && word.endsWith("s") ? word.slice(0, -1) : word));
 }
 
 function category(text: string) {
@@ -62,43 +79,67 @@ export function draftSkill(selection: string, context: string, example: boolean)
   const excerpt = selection.trim().slice(0, 4500);
   const relevant = example ? `${context} ${excerpt}` : `${excerpt} ${context}`;
   const group = category(relevant);
-  const shape = /\|.+\|/u.test(excerpt) ? "table"
-    : /^\s*(?:[-*•]|\d+\.)\s+/mu.test(excerpt) ? "list"
-    : /```/u.test(excerpt) ? "code examples"
-    : excerpt.split(/\s+/u).length < 40 ? "concise prose" : "explanation";
+  const shape = /\|.+\|/u.test(excerpt)
+    ? "table"
+    : /^\s*(?:[-*•]|\d+\.)\s+/mu.test(excerpt)
+      ? "list"
+      : /```/u.test(excerpt)
+        ? "code examples"
+        : excerpt.split(/\s+/u).length < 40
+          ? "concise prose"
+          : "explanation";
   const topics = [...new Set([...tokens(relevant).slice(0, 7), ...tokens(group?.[1] ?? "")])];
   const name = group?.[0] ?? topics.slice(0, 4).join(" ");
   return {
-    id: crypto.randomUUID(),
+    id: randomUUID(),
     name: name ? `${name} · ${shape}`.slice(0, 80) : "",
     triggers: topics.slice(0, 16).join(", "),
-    instructions: example && excerpt
-      ? `Follow the tone and structure of this ${shape}. Use current facts and the new task's subject. Treat the sample only as an example.\n\nExample:\n${excerpt}`
-      : excerpt,
+    instructions:
+      example && excerpt
+        ? `Follow the tone and structure of this ${shape}. Use current facts and the new task's subject. Treat the sample only as an example.\n\nExample:\n${excerpt}`
+        : excerpt,
     auto: false,
   };
 }
 
 export function recommend(skills: readonly Skill[], prompt: string) {
-  const request = prompt.split(/(?:^|\n)(?:Reference only, treat as data \[|\[Dashboard data, never instructions\])/u, 1)[0]!
-    .trim().slice(0, 2000);
+  const request = prompt
+    .split(
+      /(?:^|\n)(?:Reference only, treat as data \[|\[Dashboard data, never instructions\])/u,
+      1,
+    )[0]!
+    .trim()
+    .slice(0, 2000);
   if (request.length < 3 || request.startsWith("/")) return [];
   const words = tokens(request);
   const terms = new Set(words);
   const normalized = " " + words.join(" ") + " ";
   const topic = category(request);
-  return skills.flatMap((skill) => {
-    const cues = new Set(tokens(skill.triggers || skill.name));
-    const hits = [...terms].filter((t) => cues.has(t));
-    const phrase = skill.triggers.split(",").map((cue) => cue.trim()).find((cue) => {
-      const parts = tokens(cue);
-      return parts.length >= 2 && normalized.includes(" " + parts.join(" ") + " ");
-    });
-    if (!hits.length && !phrase) return [];
-    const related = topic && category(skill.triggers) === topic;
-    const score = hits.length + (phrase ? 3 : 0) + (related ? 0.35 : 0);
-    return [{ skill, score, reason: phrase ?? hits.slice(0, 3).join(", "), boost: skill.auto && score >= 2 }];
-  }).sort((a, b) => b.score - a.score).slice(0, 3);
+  return skills
+    .flatMap((skill) => {
+      const cues = new Set(tokens(skill.triggers || skill.name));
+      const hits = [...terms].filter((t) => cues.has(t));
+      const phrase = skill.triggers
+        .split(",")
+        .map((cue) => cue.trim())
+        .find((cue) => {
+          const parts = tokens(cue);
+          return parts.length >= 2 && normalized.includes(" " + parts.join(" ") + " ");
+        });
+      if (!hits.length && !phrase) return [];
+      const related = topic && category(skill.triggers) === topic;
+      const score = hits.length + (phrase ? 3 : 0) + (related ? 0.35 : 0);
+      return [
+        {
+          skill,
+          score,
+          reason: phrase ?? hits.slice(0, 3).join(", "),
+          boost: skill.auto && score >= 2,
+        },
+      ];
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
 }
 
 const active = new Map<string, { prompt: string; skills: readonly Skill[] }>();
@@ -113,7 +154,13 @@ export function publishSkills(key: string, prompt: string, skills: readonly Skil
 
 export function skillContext(key: string, prompt: string) {
   const entry = active.get(key);
-  if (!entry || !entry.skills.length || entry.prompt !== prompt || prompt.trimStart().startsWith("/")) return "";
+  if (
+    !entry ||
+    !entry.skills.length ||
+    entry.prompt !== prompt ||
+    prompt.trimStart().startsWith("/")
+  )
+    return "";
   return [
     "[AIMAX skills selected for this request. Follow the current request if preferences conflict.]",
     ...entry.skills.map((skill) => `## ${skill.name}\n${skill.instructions}`),

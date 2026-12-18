@@ -5,11 +5,14 @@ const maxBytes = 32 * 1024 * 1024;
 const maxPassages = 2048;
 const maxPictures = 120;
 
-export function emptyCollection(): Collection {
+function emptyCollection(): Collection {
   return { passages: [], pictures: {} };
 }
 
-export async function collectionStore(scope: string, value?: Collection | null): Promise<Collection> {
+export async function collectionStore(
+  scope: string,
+  value?: Collection | null,
+): Promise<Collection> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const open = indexedDB.open("companion-references", 1);
     open.onupgradeneeded = () => open.result.createObjectStore("projects");
@@ -24,7 +27,8 @@ export async function collectionStore(scope: string, value?: Collection | null):
       const read = value === undefined ? store.get(scope) : null;
       if (value === null) store.delete(scope);
       else if (value !== undefined) store.put(value, scope);
-      tx.oncomplete = () => resolve(value ?? (read?.result as Collection | undefined) ?? emptyCollection());
+      tx.oncomplete = () =>
+        resolve(value ?? (read?.result as Collection | undefined) ?? emptyCollection());
       tx.onabort = () => reject(tx.error);
     });
   } finally {
@@ -33,13 +37,24 @@ export async function collectionStore(scope: string, value?: Collection | null):
 }
 
 export function supported(name: string) {
-  if (/(^|\/)(?:\.|node_modules\/|dist\/|build\/|vendor\/|secrets?[./]|credentials[./]|id_rsa)/iu.test(name)) return false;
-  return /\.(?:pdf|png|jpe?g|webp|mdx?|txt|rst|tex|ts[x]?|[cm]?jsx?|py|rs|go|java|cpp|h|cs|css|html|json|ya?ml|toml|csv|sql)$/iu.test(name);
+  if (
+    /(^|\/)(?:\.|node_modules\/|dist\/|build\/|vendor\/|secrets?[./]|credentials[./]|id_rsa)/iu.test(
+      name,
+    )
+  )
+    return false;
+  return /\.(?:pdf|png|jpe?g|webp|mdx?|txt|rst|tex|ts[x]?|[cm]?jsx?|py|rs|go|java|cpp|h|cs|css|html|json|ya?ml|toml|csv|sql)$/iu.test(
+    name,
+  );
 }
 
 function encode(canvas: HTMLCanvasElement) {
   return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Image unavailable")), "image/jpeg", 0.84);
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("Image unavailable"))),
+      "image/jpeg",
+      0.84,
+    );
   });
 }
 
@@ -71,7 +86,9 @@ async function importDocument(
       signal.throwIfAborted();
       const page = await pdf.getPage(i);
       const size = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: Math.min(2, 1280 / Math.max(size.width, size.height)) });
+      const viewport = page.getViewport({
+        scale: Math.min(2, 1280 / Math.max(size.width, size.height)),
+      });
       const canvas = document.createElement("canvas");
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
@@ -79,7 +96,9 @@ async function importDocument(
       const key = `${source}#page=${i}`;
       result.pictures[key] = await picture(canvas);
       const content = (await page.getTextContent()).items
-        .map((item) => "str" in item ? item.str : "").join(" ").trim();
+        .map((item) => ("str" in item ? item.str : ""))
+        .join(" ")
+        .trim();
       const entries = chunks(source, content || `Page ${i}`, i);
       for (const entry of entries) result.passages.push({ ...entry, picture: key });
       page.cleanup();
@@ -144,11 +163,18 @@ export async function importFiles(
     for (const p of kept) {
       if (p.picture && next.pictures[p.picture]) pictures[p.picture] = next.pictures[p.picture]!;
     }
-    const selected = await readSelected(file, source, signal, maxPictures - Object.keys(pictures).length)
-      .catch(() => null);
+    const selected = await readSelected(
+      file,
+      source,
+      signal,
+      maxPictures - Object.keys(pictures).length,
+    ).catch(() => null);
     signal.throwIfAborted();
-    if (!selected?.passages.length || kept.length + selected.passages.length > maxPassages ||
-        imagesSize(pictures) + imagesSize(selected.pictures) > maxBytes) {
+    if (
+      !selected?.passages.length ||
+      kept.length + selected.passages.length > maxPassages ||
+      imagesSize(pictures) + imagesSize(selected.pictures) > maxBytes
+    ) {
       skipped++;
       continue;
     }
@@ -167,7 +193,9 @@ export async function enrich(
   progress: (completed: number, total: number) => void,
 ) {
   const passages: Passage[] = collection.passages.map((passage) => ({ ...passage }));
-  const figures = passages.filter((p) => p.picture && (p.location === "1" || /^Page \d+$/u.test(p.body)));
+  const figures = passages.filter(
+    (p) => p.picture && (p.location === "1" || /^Page \d+$/u.test(p.body)),
+  );
   let noVision = false;
   for (const [index, entry] of figures.entries()) {
     signal.throwIfAborted();
@@ -185,9 +213,15 @@ export async function enrich(
   const missing = passages.filter((entry) => !entry.vector);
   for (let i = 0; i < missing.length; i += 12) {
     signal.throwIfAborted();
-    progress(passages.length - missing.length + i + figures.length, passages.length + figures.length);
+    progress(
+      passages.length - missing.length + i + figures.length,
+      passages.length + figures.length,
+    );
     const batch = missing.slice(i, i + 12);
-    const vectors = await embed(batch.map((p) => `${p.source}\n${p.body}`), signal);
+    const vectors = await embed(
+      batch.map((p) => `${p.source}\n${p.body}`),
+      signal,
+    );
     for (const [j, entry] of batch.entries()) entry.vector = vectors[j]!;
   }
   return { collection: { passages, pictures: collection.pictures }, noVision };

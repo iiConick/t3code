@@ -7,7 +7,7 @@ const path = require("node:path");
 
 const desktop = path.resolve(__dirname, "..");
 const root = path.resolve(desktop, "../..");
-const home = path.join(process.env.LOCALAPPDATA, "AIMAX-Data");
+const home = process.env.AIMAX_DATA_DIR || path.join(process.env.LOCALAPPDATA, "AIMAX-Data");
 const bin = path.join(process.env.LOCALAPPDATA, "vite-plus/bin");
 const log = path.join(home, "desktop-build.log");
 const stamp = path.join(desktop, "dist-electron/.aimax-build");
@@ -42,18 +42,27 @@ function needsInstall(head) {
     if (typeof previous !== "string" || !/^[a-f0-9]{40}$/u.test(previous)) return true;
     if (previous === head) return false;
     const paths = git([
-      "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", previous, head, "--",
+      "diff",
+      "--no-ext-diff",
+      "--no-renames",
+      "--name-only",
+      "-z",
+      previous,
+      head,
+      "--",
     ]);
-    return paths.split("\0").some(
-      (file) =>
-        file === "package.json" ||
-        file.endsWith("/package.json") ||
-        file === "pnpm-lock.yaml" ||
-        file === "pnpm-workspace.yaml" ||
-        file === ".pnpmfile.cjs" ||
-        file === ".npmrc" ||
-        file.startsWith("patches/"),
-    );
+    return paths
+      .split("\0")
+      .some(
+        (file) =>
+          file === "package.json" ||
+          file.endsWith("/package.json") ||
+          file === "pnpm-lock.yaml" ||
+          file === "pnpm-workspace.yaml" ||
+          file === ".pnpmfile.cjs" ||
+          file === ".npmrc" ||
+          file.startsWith("patches/"),
+      );
   } catch {
     // A clean checkout or an interrupted build may not have the previous stamp or Git object.
     return true;
@@ -103,13 +112,19 @@ async function build(head) {
     let version = process.versions.electron;
     if (needsInstall(head)) {
       await runVp(fd, ["install", "--frozen-lockfile"], "Installing dependencies");
-      await runVp(fd, ["run", "--filter", "@t3tools/desktop", "ensure:electron"], "Preparing Electron");
+      await runVp(
+        fd,
+        ["run", "--filter", "@t3tools/desktop", "ensure:electron"],
+        "Preparing Electron",
+      );
       const manifest = path.join(desktop, "node_modules/electron/package.json");
       version = JSON.parse(fs.readFileSync(manifest, "utf8")).version;
     }
-    if (head !== revision()) throw new Error("The checkout changed during setup. Retry to build the current version.");
+    if (head !== revision())
+      throw new Error("The checkout changed during setup. Retry to build the current version.");
     await runVp(fd, ["run", "build:desktop"], "Building AIMAX");
-    if (head !== revision()) throw new Error("The checkout changed during setup. Retry to build the current version.");
+    if (head !== revision())
+      throw new Error("The checkout changed during setup. Retry to build the current version.");
     fs.writeFileSync(stamp, fingerprint(head, version));
   } finally {
     fs.closeSync(fd);
@@ -142,14 +157,21 @@ async function prepare(head) {
     resizable: false,
     closable: false,
     backgroundColor: "#131219",
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false },
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      devTools: false,
+    },
   });
   app.on("second-instance", () => {
     if (splash.isMinimized()) splash.restore();
     splash.focus();
   });
   splash.once("ready-to-show", () => splash.show());
-  await splash.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(`<!doctype html>
+  await splash.loadURL(
+    "data:text/html;charset=utf-8," +
+      encodeURIComponent(`<!doctype html>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <style>
   body { margin:0; height:100vh; display:flex; align-items:center; gap:18px; padding:0 30px;
@@ -162,7 +184,8 @@ async function prepare(head) {
  stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">
  <path d="M2 22 16 2l14 20H10l8-12M7 22l9-14"/>
 </svg>
-<div><strong>AIMAX</strong><p>Preparing this version…</p><p>This can take a few minutes.</p></div>`));
+<div><strong>AIMAX</strong><p>Preparing this version…</p><p>This can take a few minutes.</p></div>`),
+  );
 
   let requested = head;
   for (;;) {
@@ -197,7 +220,12 @@ async function prepare(head) {
 }
 
 try {
-  fs.mkdirSync(home, { recursive: true });
+  if (!path.isAbsolute(home)) throw new Error("AIMAX_DATA_DIR must be an absolute path.");
+  // Both the setup lock and the desktop runtime need the same private Chromium profile.
+  const roaming = path.join(home, "Roaming");
+  fs.mkdirSync(roaming, { recursive: true });
+  app.setPath("appData", roaming);
+  process.env.APPDATA = roaming;
   process.chdir(desktop);
   process.env.PATH = bin + path.delimiter + process.env.PATH;
   process.env.T3CODE_HOME = home;

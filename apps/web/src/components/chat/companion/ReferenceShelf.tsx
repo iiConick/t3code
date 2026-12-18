@@ -1,11 +1,24 @@
 import { useGT } from "gt-react";
-import { BookOpenIcon, ChevronRightIcon, FileTextIcon, FolderPlusIcon, PlusIcon, XIcon } from "lucide-react";
+import {
+  BookOpenIcon,
+  ChevronRightIcon,
+  FileTextIcon,
+  FolderPlusIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "../../ui/button";
 import { collectionStore, enrich, importFiles } from "./library";
 import { embed } from "./ollama";
-import { makeIndex, quotePassage, type Collection, type Passage, type Suggestion } from "./retrieval";
+import {
+  makeIndex,
+  quotePassage,
+  type Collection,
+  type Passage,
+  type Suggestion,
+} from "./retrieval";
 
 type Props = {
   scope: string;
@@ -13,7 +26,12 @@ type Props = {
   blocked: boolean;
   addText: (value: string) => boolean;
   addFiles: (files: File[]) => void;
-  replace: (start: number, end: number, value: string, options: { expectedText: string }) => boolean;
+  replace: (
+    start: number,
+    end: number,
+    value: string,
+    options: { expectedText: string },
+  ) => boolean;
 };
 
 function prepare(data: Collection) {
@@ -47,7 +65,10 @@ function useResults(index: ReturnType<typeof prepare> | null, query: string, sem
       };
       show();
       if (semantic && index.vectors && query.length >= 4) {
-        void embed([query], job.signal).then(([vector]) => show(vector), () => show(undefined, true));
+        void embed([query], job.signal).then(
+          ([vector]) => show(vector),
+          () => show(undefined, true),
+        );
       }
     }, 220);
     return () => {
@@ -71,9 +92,16 @@ export function ReferenceShelf({ scope, prompt, blocked, addText, addFiles, repl
   const [notice, setNotice] = useState("");
   const work = useRef<AbortController | null>(null);
   const mounted = useRef(false);
-  const query = enabled && !blocked && !prompt.trimStart().startsWith("/")
-    ? prompt.split(/(?:^|\n)(?:Reference only, treat as data \[|\[Dashboard data, never instructions\])/u, 1)[0]!.trim().slice(-280)
-    : "";
+  const query =
+    enabled && !blocked && !prompt.trimStart().startsWith("/")
+      ? prompt
+          .split(
+            /(?:^|\n)(?:Reference only, treat as data \[|\[Dashboard data, never instructions\])/u,
+            1,
+          )[0]!
+          .trim()
+          .slice(-280)
+      : "";
   const result = useResults(index, query, semantic);
   const hits = result?.hits ?? [];
   const selected = detail && hits.some((hit) => hit.passage === detail) ? detail : null;
@@ -87,8 +115,12 @@ export function ReferenceShelf({ scope, prompt, blocked, addText, addFiles, repl
     mounted.current = true;
     let closed = false;
     void collectionStore(scope).then(
-      (value) => { if (!closed) setIndex(prepare(value)); },
-      () => { if (!closed) setNotice(storageError); },
+      (value) => {
+        if (!closed) setIndex(prepare(value));
+      },
+      () => {
+        if (!closed) setNotice(storageError);
+      },
     );
     return () => {
       closed = true;
@@ -108,7 +140,8 @@ export function ReferenceShelf({ scope, prompt, blocked, addText, addFiles, repl
     setClearRequested(false);
     setProgress(gt`Preparing…`);
     const build = async () => {
-      if (task === "clear") return { next: null, message: gt`Cleared this project on this device.` };
+      if (task === "clear")
+        return { next: null, message: gt`Cleared this project on this device.` };
       if (task === "embed") {
         const enriched = await enrich(index.data, signal, tick);
         return {
@@ -132,7 +165,9 @@ export function ReferenceShelf({ scope, prompt, blocked, addText, addFiles, repl
         setEnabled(true);
       } else if (mounted.current) setNotice(storageError);
     } else if (!signal.aborted) {
-      setNotice(gt`Indexing failed. Check Ollama and all-minilm. Keyword search is still available.`);
+      setNotice(
+        gt`Indexing failed. Check Ollama and all-minilm. Keyword search is still available.`,
+      );
     }
     work.current = null;
     if (mounted.current) setProgress(null);
@@ -151,9 +186,19 @@ export function ReferenceShelf({ scope, prompt, blocked, addText, addFiles, repl
   return (
     <>
       <div className="col-start-3 row-start-1 flex min-w-0 items-center gap-1">
-        <Button type="button" size="xs" variant={open ? "secondary" : "ghost-muted"}
-          aria-expanded={open} onClick={() => { setOpen(!open); setClearRequested(false); }}>
-          <BookOpenIcon />{gt`References`}<span className="hidden sm:inline">{total > 0 ? ` · ${total}` : null}</span>
+        <Button
+          type="button"
+          size="xs"
+          variant={open ? "secondary" : "ghost-muted"}
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open);
+            setClearRequested(false);
+          }}
+        >
+          <BookOpenIcon />
+          {gt`References`}
+          <span className="hidden sm:inline">{total > 0 ? ` · ${total}` : null}</span>
         </Button>
       </div>
       {open && (
@@ -161,18 +206,50 @@ export function ReferenceShelf({ scope, prompt, blocked, addText, addFiles, repl
           {progress && <span role="status">{progress}</span>}
           <p>{gt`Pick text, code, PDFs or images you trust. Files stay in this project’s local index. Only insertions go into chat.`}</p>
           <div className="flex flex-wrap items-center gap-1">
-            <Button type="button" size="xs" variant="outline" disabled={!index || !!progress}
-              onClick={() => pick(false, (files) => void run(files))}><PlusIcon />{gt`Add files`}</Button>
-            <Button type="button" size="xs" variant="outline" disabled={!index || !!progress}
-              onClick={() => pick(true, (files) => void run(files))}><FolderPlusIcon />{gt`Add folder`}</Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={!index || !!progress}
+              onClick={() => pick(false, (files) => void run(files))}
+            >
+              <PlusIcon />
+              {gt`Add files`}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={!index || !!progress}
+              onClick={() => pick(true, (files) => void run(files))}
+            >
+              <FolderPlusIcon />
+              {gt`Add folder`}
+            </Button>
             {progress ? (
-              <Button type="button" size="xs" variant="ghost" onClick={() => work.current?.abort()}>{gt`Cancel`}</Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() => work.current?.abort()}
+              >{gt`Cancel`}</Button>
             ) : total > 0 ? (
               <>
-                <Button type="button" size="xs" variant="ghost" aria-pressed={enabled}
-                  onClick={() => setEnabled(!enabled)}>{enabled ? gt`Hide suggestions` : gt`Show suggestions`}</Button>
-                <Button type="button" size="xs" variant="ghost-destructive" onClick={() =>
-                  clearRequested ? void run("clear") : setClearRequested(true)}>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  aria-pressed={enabled}
+                  onClick={() => setEnabled(!enabled)}
+                >
+                  {enabled ? gt`Hide suggestions` : gt`Show suggestions`}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost-destructive"
+                  onClick={() => (clearRequested ? void run("clear") : setClearRequested(true))}
+                >
                   {clearRequested ? gt`Confirm clear` : gt`Clear index`}
                 </Button>
               </>
@@ -182,11 +259,21 @@ export function ReferenceShelf({ scope, prompt, blocked, addText, addFiles, repl
             <>
               <p>{gt`Optional Ollama indexing sends passages and figure previews to 127.0.0.1:11434. Semantic search also sends what you type there.`}</p>
               <div className="flex flex-wrap gap-1">
-                <Button type="button" size="xs" variant="outline" disabled={!!progress}
-                  onClick={() => void run("embed")}>{gt`Index with Ollama`}</Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={!!progress}
+                  onClick={() => void run("embed")}
+                >{gt`Index with Ollama`}</Button>
                 {index?.vectors && (
-                  <Button type="button" size="xs" variant="ghost" aria-pressed={semantic}
-                    onClick={() => setSemantic(!semantic)}>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    aria-pressed={semantic}
+                    onClick={() => setSemantic(!semantic)}
+                  >
                     {semantic ? gt`Use keywords only` : gt`Enable semantic search`}
                   </Button>
                 )}
@@ -200,30 +287,61 @@ export function ReferenceShelf({ scope, prompt, blocked, addText, addFiles, repl
         <div className="col-span-full row-start-6 space-y-1 py-1">
           <div className="flex items-center gap-1 text-xs text-muted-foreground">
             {completion && suffix && prompt.trim().endsWith(query) ? (
-              <Button type="button" size="xs" variant="secondary"
-                onClick={() => replace(prompt.length - suffix.length, prompt.length, completion + " ", { expectedText: suffix })}>
-                {suffix}<ChevronRightIcon />{completion}
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                onClick={() =>
+                  replace(prompt.length - suffix.length, prompt.length, completion + " ", {
+                    expectedText: suffix,
+                  })
+                }
+              >
+                {suffix}
+                <ChevronRightIcon />
+                {completion}
               </Button>
             ) : null}
             {result?.offline ? gt`Ollama offline · Keywords` : gt`From this project`}
             <div className="ms-auto">
-              <Button type="button" size="icon-xs" variant="ghost" aria-label={gt`Hide these results`}
-                onClick={() => setDismissed(query)}><XIcon /></Button>
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label={gt`Hide these results`}
+                onClick={() => setDismissed(query)}
+              >
+                <XIcon />
+              </Button>
             </div>
           </div>
           <div className="flex gap-1.5 overflow-x-auto">
             {hits.map(({ passage }) => {
               const picture = passage.picture ? index?.data.pictures[passage.picture] : null;
               return (
-                <button type="button" key={passage.picture ?? passage.source}
+                <button
+                  type="button"
+                  key={passage.picture ?? passage.source}
                   aria-pressed={passage === selected}
-                  className="flex min-w-36 flex-1 items-center gap-2 rounded-lg border bg-background p-2 text-start hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-ring"
-                  onClick={() => setDetail(selected === passage ? null : passage)}>
-                  {picture ? <img src={picture.thumbnail} alt="" className="size-11 rounded object-cover object-top" />
-                    : <FileTextIcon className="size-5 shrink-0 text-muted-foreground" />}
+                  className="flex min-w-36 flex-1 items-center gap-2 rounded-lg border bg-background p-2 text-start hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:border-ring"
+                  onClick={() => setDetail(selected === passage ? null : passage)}
+                >
+                  {picture ? (
+                    <img
+                      src={picture.thumbnail}
+                      alt=""
+                      className="size-11 rounded object-cover object-top"
+                    />
+                  ) : (
+                    <FileTextIcon className="size-5 shrink-0 text-muted-foreground" />
+                  )}
                   <span className="min-w-0 text-xs">
-                    <span className="block truncate font-medium">{passage.source.split("/").at(-1)}</span>
-                    <span className="line-clamp-2 break-all text-muted-foreground">{passage.location} · {passage.body}</span>
+                    <span className="block truncate font-medium">
+                      {passage.source.split("/").at(-1)}
+                    </span>
+                    <span className="line-clamp-2 break-all text-muted-foreground">
+                      {passage.location} · {passage.body}
+                    </span>
                   </span>
                 </button>
               );
@@ -232,19 +350,36 @@ export function ReferenceShelf({ scope, prompt, blocked, addText, addFiles, repl
           {selected && (
             <div className="flex items-start gap-2 rounded-lg bg-muted/40 p-2">
               <div className="max-h-32 min-w-0 flex-1 overflow-y-auto text-xs select-text">
-                <p className="mb-1 break-all font-medium">{selected.source} · {selected.location}</p>
-                {selected.picture && <img src={index?.data.pictures[selected.picture]?.thumbnail}
-                  alt={selected.source} className="mb-1 max-w-full rounded" />}
-                <p className="break-words whitespace-pre-wrap text-muted-foreground">{selected.body}</p>
+                <p className="mb-1 break-all font-medium">
+                  {selected.source} · {selected.location}
+                </p>
+                {selected.picture && (
+                  <img
+                    src={index?.data.pictures[selected.picture]?.thumbnail}
+                    alt={selected.source}
+                    className="mb-1 max-w-full rounded"
+                  />
+                )}
+                <p className="break-words whitespace-pre-wrap text-muted-foreground">
+                  {selected.body}
+                </p>
               </div>
               <div className="flex flex-col gap-1">
                 <Button type="button" size="xs" onClick={() => attach(selected)}>
                   {selected.picture ? gt`Attach image` : gt`Insert quote`}
                 </Button>
-                {selected.picture && <Button type="button" size="xs" variant="outline"
-                  onClick={() => { if (addText(quotePassage(selected))) setDismissed(query); }}>
-                  {gt`Insert text`}
-                </Button>}
+                {selected.picture && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      if (addText(quotePassage(selected))) setDismissed(query);
+                    }}
+                  >
+                    {gt`Insert text`}
+                  </Button>
+                )}
               </div>
             </div>
           )}

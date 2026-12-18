@@ -38,7 +38,8 @@ export function Watch({ draft, speech, empty, busy, reply, submit }: Props) {
   const last = useRef<string | null>(null);
 
   const hush = () => {
-    if (spoken.current && readAloudController.getSnapshot().id === spoken.current) readAloudController.stop();
+    if (spoken.current && readAloudController.getSnapshot().id === spoken.current)
+      readAloudController.stop();
     spoken.current = null;
   };
   const cancelVoice = () => {
@@ -69,9 +70,13 @@ export function Watch({ draft, speech, empty, busy, reply, submit }: Props) {
   const releaseStable = useStableCallback(release);
   const setKeys = (session: LiveSession, enabled: boolean) => {
     if (!bridge) return;
-    void bridge.watch(true, enabled).catch(() => false).then((ok) => {
-      if (capture.current === session) setNote(ok ? "" : gt`Shortcut unavailable. Use the mic and Stop here.`);
-    });
+    void bridge
+      .watch(true, enabled)
+      .catch(() => false)
+      .then((ok) => {
+        if (capture.current === session)
+          setNote(ok ? "" : gt`Shortcut unavailable. Use the mic and Stop here.`);
+      });
   };
 
   const start = async () => {
@@ -79,9 +84,12 @@ export function Watch({ draft, speech, empty, busy, reply, submit }: Props) {
     const token = ++generation.current;
     setNote("");
     setStarting(true);
-    const stream = await view.navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { ideal: 3, max: 6 }, width: { ideal: 1280 } }, audio: false,
-    }).catch(() => null);
+    const stream = await view.navigator.mediaDevices
+      .getDisplayMedia({
+        video: { frameRate: { ideal: 3, max: 6 }, width: { ideal: 1280 } },
+        audio: false,
+      })
+      .catch(() => null);
     if (generation.current !== token) {
       stream?.getTracks().forEach((track) => track.stop());
       return;
@@ -91,9 +99,18 @@ export function Watch({ draft, speech, empty, busy, reply, submit }: Props) {
       setStarting(false);
       return;
     }
-    const session = new LiveSession(draft, view.document.createElement("video"), stream, setStatus, stopStable);
+    const session = new LiveSession(
+      draft,
+      view.document.createElement("video"),
+      stream,
+      setStatus,
+      stopStable,
+    );
     capture.current = session;
-    const ready = await session.begin().then(() => true, () => false);
+    const ready = await session.begin().then(
+      () => true,
+      () => false,
+    );
     if (generation.current !== token) return;
     setStarting(false);
     if (!ready) {
@@ -143,7 +160,8 @@ export function Watch({ draft, speech, empty, busy, reply, submit }: Props) {
     void readAloudController.toggle(id, reply.text, settings);
   }, [speak, reply, busy, status?.paused, speech.blocksSubmission, settings, draft]);
 
-  const supported = typeof view.navigator.mediaDevices?.getDisplayMedia === "function" && view === window;
+  const supported =
+    typeof view.navigator.mediaDevices?.getDisplayMedia === "function" && view === window;
   const setSharing = (mode: Share) => {
     if (capture.current) capture.current.share = mode;
     setShare(mode);
@@ -161,12 +179,18 @@ export function Watch({ draft, speech, empty, busy, reply, submit }: Props) {
       <div className="col-start-2 row-start-1 flex items-center">
         {status ? (
           <Button size="xs" variant="ghost-destructive" onClick={stop}>
-            <SquareIcon />{gt`Stop`}
+            <SquareIcon />
+            {gt`Stop`}
           </Button>
         ) : (
-          <Button size="xs" variant={open ? "secondary" : "ghost-muted"} aria-expanded={open}
-            onClick={() => open ? stop() : setOpen(true)}>
-            <MonitorPlayIcon />{gt`Watch`}
+          <Button
+            size="xs"
+            variant={open ? "secondary" : "ghost-muted"}
+            aria-expanded={open}
+            onClick={() => (open ? stop() : setOpen(true))}
+          >
+            <MonitorPlayIcon />
+            {gt`Watch`}
           </Button>
         )}
       </div>
@@ -186,12 +210,19 @@ export function Watch({ draft, speech, empty, busy, reply, submit }: Props) {
           ) : (
             <>
               <div className="flex items-center gap-3">
-                {status.preview && <img alt={gt`Latest screen sample`} src={status.preview}
-                  className="aspect-video w-24 shrink-0 rounded object-contain" />}
+                {status.preview && (
+                  <img
+                    alt={gt`Latest screen sample`}
+                    src={status.preview}
+                    className="aspect-video w-24 shrink-0 rounded object-contain"
+                  />
+                )}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium tabular-nums">
-                      {status.paused ? gt`Paused · Buffer cleared` : gt`Live · ${{ seconds: status.seconds }}s`}
+                      {status.paused
+                        ? gt`Paused · Buffer cleared`
+                        : gt`Live · ${{ seconds: status.seconds }}s`}
                     </span>
                     <Button size="xs" variant="outline" onClick={pause}>
                       {status.paused ? <PlayIcon /> : <PauseIcon />}
@@ -199,53 +230,91 @@ export function Watch({ draft, speech, empty, busy, reply, submit }: Props) {
                     </Button>
                   </div>
                   <p className="mt-1 max-h-16 overflow-y-auto text-muted-foreground" role="status">
-                    {status.vision === "unavailable" ? gt`Vision offline. Check Ollama and qwen3-vl:2b.`
-                      : status.note || (status.vision === "watching" ? gt`Watching for changes…`
-                        : gt`Use the mic or type a question about what happened.`)}
+                    {status.vision === "unavailable"
+                      ? gt`Vision offline. Check Ollama and qwen3-vl:2b.`
+                      : status.note ||
+                        (status.vision === "watching"
+                          ? gt`Watching for changes…`
+                          : gt`Use the mic or type a question about what happened.`)}
                   </p>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-1">
                 <span>{gt`On send`}</span>
-                <Button size="xs" variant={share === "frames" ? "secondary" : "ghost"}
-                  aria-pressed={share === "frames"} onClick={() => setSharing("frames")}>{gt`Frames + notes`}</Button>
+                <Button
+                  size="xs"
+                  variant={share === "frames" ? "secondary" : "ghost"}
+                  aria-pressed={share === "frames"}
+                  onClick={() => setSharing("frames")}
+                >{gt`Frames + notes`}</Button>
                 {status.vision !== "off" && (
-                  <Button size="xs" variant={share === "notes" ? "secondary" : "ghost"}
-                    aria-pressed={share === "notes"} onClick={() => setSharing("notes")}>{gt`Notes only`}</Button>
+                  <Button
+                    size="xs"
+                    variant={share === "notes" ? "secondary" : "ghost"}
+                    aria-pressed={share === "notes"}
+                    onClick={() => setSharing("notes")}
+                  >{gt`Notes only`}</Button>
                 )}
-                <Button size="xs" variant={share === "off" ? "secondary" : "ghost"}
-                  aria-pressed={share === "off"} onClick={() => setSharing("off")}>{gt`Private`}</Button>
+                <Button
+                  size="xs"
+                  variant={share === "off" ? "secondary" : "ghost"}
+                  aria-pressed={share === "off"}
+                  onClick={() => setSharing("off")}
+                >{gt`Private`}</Button>
               </div>
               <div className="flex flex-wrap items-center gap-1">
-                <Button size="xs" variant="outline" aria-pressed={status.vision === "watching"}
+                <Button
+                  size="xs"
+                  variant="outline"
+                  aria-pressed={status.vision === "watching"}
                   onClick={() => {
                     const next = status.vision !== "watching";
                     capture.current?.setVision(next);
                     if (!next && share === "notes") setSharing("off");
-                  }}>
-                  {status.vision === "watching" ? gt`Stop Ollama` : gt`Analyze every 8s with Ollama`}
+                  }}
+                >
+                  {status.vision === "watching"
+                    ? gt`Stop Ollama`
+                    : gt`Analyze every 8s with Ollama`}
                 </Button>
                 {bridge && (
-                  <Button size="xs" variant="outline" aria-pressed={voice}
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    aria-pressed={voice}
                     disabled={!voice && (!speech.available || speech.rawAudio || status.paused)}
                     onClick={() => {
                       if (voice) cancelVoice();
                       if (capture.current) setKeys(capture.current, !voice);
                       setVoice(!voice);
-                    }}>{voice ? gt`Disable talk key` : gt`Enable talk key`}</Button>
+                    }}
+                  >
+                    {voice ? gt`Disable talk key` : gt`Enable talk key`}
+                  </Button>
                 )}
-                <Button size="xs" variant="outline" disabled={settings.provider === "off"}
-                  aria-pressed={speak} onClick={() => {
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={settings.provider === "off"}
+                  aria-pressed={speak}
+                  onClick={() => {
                     last.current = reply?.id ?? null;
                     if (speak) hush();
                     setSpeak(!speak);
-                  }}>{speak ? gt`Mute replies` : gt`Read replies`}</Button>
+                  }}
+                >
+                  {speak ? gt`Mute replies` : gt`Read replies`}
+                </Button>
               </div>
               <p className="text-muted-foreground">
                 {gt`Ollama uses 127.0.0.1:11434. Private keeps frames and notes out of chat.`}{" "}
-                {bridge && (voice ? gt`Ctrl+Shift+F9 starts dictation. Press again to send. Ctrl+Shift+F10 stops sharing.`
-                  : gt`Ctrl+Shift+F10 stops sharing.`)}
-                {settings.provider === "off" && <>{" "}{gt`Enable Read Aloud in settings for spoken replies.`}</>}
+                {bridge &&
+                  (voice
+                    ? gt`Ctrl+Shift+F9 starts dictation. Press again to send. Ctrl+Shift+F10 stops sharing.`
+                    : gt`Ctrl+Shift+F10 stops sharing.`)}
+                {settings.provider === "off" && (
+                  <> {gt`Enable Read Aloud in settings for spoken replies.`}</>
+                )}
               </p>
             </>
           )}

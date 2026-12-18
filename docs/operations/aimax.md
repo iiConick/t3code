@@ -40,6 +40,8 @@ Double-click **AIMAX**. The first launch after setup or a Git update builds the 
 
 If you still see a PowerShell window at launch, follow [Upgrading an older launcher](#upgrading-an-older-launcher) after updating.
 
+The shortcut runs the checkout containing the setup script. The Windows launcher keeps its Chromium profile under `%LOCALAPPDATA%\AIMAX-Data\Roaming` so T3 Code Dev can run at the same time. If an older setup shared T3's Chromium profile, its browser preferences remain there. To test another profile, set `AIMAX_DATA_DIR` for that process to an absolute path outside the checkout. Use a separate data folder for each running instance and never point it at T3's data.
+
 The launcher installs dependency changes and rebuilds automatically. If setup fails, choose **Retry** or **Show log** to locate `%LOCALAPPDATA%\AIMAX-Data\desktop-build.log`.
 
 ### Develop with live reload

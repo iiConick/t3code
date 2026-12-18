@@ -77,7 +77,7 @@ function DesktopUpdates({ busy }: { busy: boolean }) {
     };
   }, [bridge, check]);
 
-  // A different thread can start after the click but before Git finishes fetching.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Cancel the desktop Git operation if a thread becomes active during the fetch.
   useEffect(() => {
     if (blocked && phase === "updating") bridge?.companion?.cancelForkUpdate?.();
   }, [blocked, bridge, phase]);
@@ -108,7 +108,7 @@ function DesktopUpdates({ busy }: { busy: boolean }) {
         diverged: gt`Local commits need review. No merge was made.`,
         unavailable: gt`Check Git, your connection, and the matching branch on iiConick/t3code.`,
       }[source.state]
-    : release?.message ?? release?.status;
+    : (release?.message ?? release?.status);
   const apply = () => {
     setShow(true);
     if (available && !blocked && !pending) void check(true, source.target);
@@ -139,8 +139,10 @@ function DesktopUpdates({ busy }: { busy: boolean }) {
           <div className="min-w-0 flex-1 break-words">
             {source && (
               <p className="truncate font-mono">
-                iiConick/t3code · {source.branch} · {source.current.slice(0, 8)}
-                {source.target && source.current !== source.target ? ` → ${source.target.slice(0, 8)}` : ""}
+                {gt`iiConick/t3code · ${source.branch} · ${source.current.slice(0, 8)}`}
+                {source.target && source.current !== source.target
+                  ? ` → ${source.target.slice(0, 8)}`
+                  : ""}
               </p>
             )}
             <p role="status">
@@ -171,7 +173,9 @@ function DesktopUpdates({ busy }: { busy: boolean }) {
             <Button
               size="xs"
               disabled={blocked || pending}
-              onClick={() => void installDesktopUpdate(bridge, ready).catch(() => publish("failed"))}
+              onClick={() =>
+                void installDesktopUpdate(bridge, ready).catch(() => publish("failed"))
+              }
             >
               {gt`Restart and install`}
             </Button>
@@ -181,7 +185,12 @@ function DesktopUpdates({ busy }: { busy: boolean }) {
               {gt`Check`}
             </Button>
           )}
-          <Button size="icon-xs" variant="ghost" aria-label={gt`Close`} onClick={() => setShow(false)}>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label={gt`Close`}
+            onClick={() => setShow(false)}
+          >
             <XIcon />
           </Button>
         </div>

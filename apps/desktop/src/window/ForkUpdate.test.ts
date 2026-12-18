@@ -16,15 +16,27 @@ function fixture() {
   };
   const git = async (...args: string[]) => {
     switch (args[0]) {
-      case "rev-parse": return args[1] === "--show-prefix" ? "" : state.head;
-      case "remote": return state.origin;
-      case "symbolic-ref": return state.branch;
-      case "ls-remote": return `${after}\trefs/heads/aimax`;
-      case "status": return state.status;
-      case "fetch": state.fetches++; return "";
-      case "merge-base": return state.base;
-      case "merge": state.merges.push(args); state.head = after; return "";
-      default: throw new Error("Unexpected command");
+      case "rev-parse":
+        return args[1] === "--show-prefix" ? "" : state.head;
+      case "remote":
+        return state.origin;
+      case "symbolic-ref":
+        return state.branch;
+      case "ls-remote":
+        return `${after}\trefs/heads/aimax`;
+      case "status":
+        return state.status;
+      case "fetch":
+        state.fetches++;
+        return "";
+      case "merge-base":
+        return state.base;
+      case "merge":
+        state.merges.push(args);
+        state.head = after;
+        return "";
+      default:
+        throw new Error("Unexpected command");
     }
   };
   return { state, git };
@@ -37,7 +49,9 @@ describe("AIMAX source updates", () => {
     expect(update.state).toBe("available");
     expect(state.fetches).toBe(0);
     expect((await checkFork(git, async () => true, update.target)).state).toBe("updated");
-    expect(state.merges).toEqual([["merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", after]]);
+    expect(state.merges).toEqual([
+      ["merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", after],
+    ]);
     expect((await checkFork(git, async () => true)).state).toBe("current");
   });
 
@@ -56,10 +70,14 @@ describe("AIMAX source updates", () => {
     state.base = "c".repeat(40);
     expect((await checkFork(git, async () => true, after)).state).toBe("diverged");
     state.base = before;
-    const result = await checkFork(git, async () => {
-      state.status = "?? new-work.txt";
-      return true;
-    }, after);
+    const result = await checkFork(
+      git,
+      async () => {
+        state.status = "?? new-work.txt";
+        return true;
+      },
+      after,
+    );
     expect(result.state).toBe("dirty");
     expect(state.merges).toEqual([]);
   });
@@ -84,10 +102,14 @@ describe("AIMAX source updates", () => {
 
   it("checks the branch and HEAD a second time before touching files", async () => {
     const { state, git } = fixture();
-    await checkFork(git, async () => {
-      state.branch = "main";
-      return true;
-    }, after);
+    await checkFork(
+      git,
+      async () => {
+        state.branch = "main";
+        return true;
+      },
+      after,
+    );
     expect(state.merges).toEqual([]);
   });
 });

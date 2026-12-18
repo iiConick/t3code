@@ -12,11 +12,11 @@ You can also highlight part of a reply and choose **Create skill**. AIMAX uses t
 
 For example, a game coach might give a useful answer in the middle of a match. Capture the short passage, then edit it so it still works in a different game.
 
-| Field | Example |
-| --- | --- |
-| Skill name | Quick game coach |
-| Matching phrases | game strategy, game coaching, gameplay, strategy, match |
-| Instructions | Start with the next move in eight words or less. Explain the most important on-screen cue in one sentence. If the cue is unclear, ask one short question. |
+| Field            | Example                                                                                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Skill name       | Quick game coach                                                                                                                                          |
+| Matching phrases | game strategy, game coaching, gameplay, strategy, match                                                                                                   |
+| Instructions     | Start with the next move in eight words or less. Explain the most important on-screen cue in one sentence. If the cue is unclear, ask one short question. |
 
 The first suggestion works offline. **Refine with Ollama** sends the proposed instructions and nearby request to your configured local model for a rewrite. Check that you have removed one-off facts, names, secrets and commands you would not want repeated. Save the skill.
 
@@ -47,13 +47,13 @@ The index holds a working set of documents. Import a focused folder. Text files 
 
 In **AIMAX → Dashboard**, add and arrange widgets with the pencil menu. **Refresh** loads the board on request. Open a headline at its source or use the message icon to insert a dated reading into the draft. Review external content before sending it. Use **Connect AI** when your environment permits adding providers, or choose the current model to switch among configured T3 providers.
 
-| Widget | What to supply |
-| --- | --- |
-| Hacker News | A search topic such as “robotics” |
-| RSS or Atom | A browser-readable public HTTPS feed |
+| Widget          | What to supply                                                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hacker News     | A search topic such as “robotics”                                                                                                           |
+| RSS or Atom     | A browser-readable public HTTPS feed                                                                                                        |
 | Stocks and ETFs | Up to eight Alpha Vantage symbols and a key for the open dashboard. Each symbol costs one API request. Quotes can be delayed or end-of-day. |
-| Crypto | Up to eight Coinbase symbols for USD spot readings |
-| Web statistic | An authorized HTTPS page, CSS selector and calculation |
+| Crypto          | Up to eight Coinbase symbols for USD spot readings                                                                                          |
+| Web statistic   | An authorized HTTPS page, CSS selector and calculation                                                                                      |
 
 For a quick statistic, use `https://example.org/` as a demonstration source, `.score` as the selector and **Average** as the calculation. Save it. Open **Paste HTML** and enter this sample.
 

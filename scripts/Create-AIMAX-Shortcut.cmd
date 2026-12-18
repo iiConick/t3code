@@ -1,9 +1,10 @@
 @echo off
 setlocal DisableDelayedExpansion
+set "AIMAX_SCRIPT_DIR=%~dp0"
 title AIMAX - Set up desktop shortcut
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command ^
   "$ErrorActionPreference = 'Stop';" ^
-  "$repo = Join-Path $env:LOCALAPPDATA 'AIMAX';" ^
+  "$repo = [IO.Path]::GetFullPath((Join-Path $env:AIMAX_SCRIPT_DIR '..'));" ^
   "$bin = Join-Path $env:LOCALAPPDATA 'vite-plus\bin';" ^
   "$desktop = [Environment]::GetFolderPath('DesktopDirectory');" ^
   "$entry = Join-Path $repo 'apps\desktop\scripts\aimax-windows.cjs';" ^

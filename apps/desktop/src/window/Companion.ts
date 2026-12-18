@@ -1,7 +1,7 @@
 import type { ForkUpdate } from "@t3tools/contracts";
 import * as Electron from "electron";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- This per-window adapter executes fixed Git arguments without a shell or an inherited console.
-import { execFile } from "node:child_process";
+import * as NodeChildProcess from "node:child_process";
 import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
 import {
@@ -23,7 +23,10 @@ function chooseSource(window: Electron.BrowserWindow, sources: Electron.DesktopC
       { label: m(msg("Share one window or screen without audio")), enabled: false },
       { type: "separator" },
       ...sources.map((source, index) => ({
-        label: `${index + 1}  ${source.name.replaceAll("&", "&&").replace(/[\r\n\t]/gu, " ").slice(0, 100)}`,
+        label: `${index + 1}  ${source.name
+          .replaceAll("&", "&&")
+          .replace(/[\r\n\t]/gu, " ")
+          .slice(0, 100)}`,
         ...(source.appIcon && !source.appIcon.isEmpty()
           ? { icon: source.appIcon.resize({ width: 16, height: 16 }) }
           : {}),
@@ -60,7 +63,8 @@ export function connectCompanion(
   const clear = () => {
     if (talking) Electron.globalShortcut.unregister(talkKey);
     if (stopping) Electron.globalShortcut.unregister(stopKey);
-    if (watching && !contents.isDestroyed()) holdBackgroundThrottlingOff(contents, "companion", false);
+    if (watching && !contents.isDestroyed())
+      holdBackgroundThrottlingOff(contents, "companion", false);
     granted = watching = talking = stopping = false;
   };
   contents.on("did-navigate", () => {
@@ -72,17 +76,26 @@ export function connectCompanion(
 
   session.setDisplayMediaRequestHandler((request, callback) => {
     const frame = request.frame;
-    if (applying || picking || watching || !valid(frame) || !request.userGesture ||
-        !request.videoRequested || request.audioRequested) {
+    if (
+      applying ||
+      picking ||
+      watching ||
+      !valid(frame) ||
+      !request.userGesture ||
+      !request.videoRequested ||
+      request.audioRequested
+    ) {
       callback(null);
       return;
     }
     picking = true;
-    void Electron.desktopCapturer.getSources({
-      types: ["window", "screen"],
-      fetchWindowIcons: true,
-      thumbnailSize: { width: 64, height: 36 },
-    }).then((sources) => valid(frame) ? chooseSource(window, sources) : null)
+    void Electron.desktopCapturer
+      .getSources({
+        types: ["window", "screen"],
+        fetchWindowIcons: true,
+        thumbnailSize: { width: 64, height: 36 },
+      })
+      .then((sources) => (valid(frame) ? chooseSource(window, sources) : null))
       .catch(() => null)
       .then((source) => {
         picking = false;
@@ -127,14 +140,23 @@ export function connectCompanion(
     const reviewed = watching || picking || granted ? undefined : offered;
     busy = true;
     applying = expected !== undefined;
-    const git = (...args: string[]) => new Promise<string>((resolve, reject) => {
-      execFile("git", ["-C", checkout, ...args], {
-        windowsHide: true, timeout: 60_000, maxBuffer: 1024 * 1024, encoding: "utf8",
-      }, (error, stdout) => {
-        if (error) reject(error);
-        else resolve(stdout.trim());
+    const git = (...args: string[]) =>
+      new Promise<string>((resolve, reject) => {
+        NodeChildProcess.execFile(
+          "git",
+          ["-C", checkout, ...args],
+          {
+            windowsHide: true,
+            timeout: 60_000,
+            maxBuffer: 1024 * 1024,
+            encoding: "utf8",
+          },
+          (error, stdout) => {
+            if (error) reject(error);
+            else resolve(stdout.trim());
+          },
+        );
       });
-    });
     try {
       const update = await checkFork(
         git,

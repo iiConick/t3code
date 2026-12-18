@@ -4,7 +4,8 @@ type Git = (...args: string[]) => Promise<string>;
 type CanApply = (branch: string, current: string, target: string) => Promise<boolean>;
 
 const repository = "https://github.com/iiConick/t3code.git";
-const forkOrigin = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)iiConick\/t3code(?:\.git)?\/?$/iu;
+const forkOrigin =
+  /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)iiConick\/t3code(?:\.git)?\/?$/iu;
 const commit = /^[a-f0-9]{40}$/u;
 
 export async function checkFork(
@@ -20,7 +21,12 @@ export async function checkFork(
     (await git("rev-parse", "--show-prefix")) === "" &&
     forkOrigin.test(await git("remote", "get-url", "origin"));
   const clean = async () =>
-    (await git("status", "--porcelain=v1", "--untracked-files=normal", "--ignore-submodules=none")) === "";
+    (await git(
+      "status",
+      "--porcelain=v1",
+      "--untracked-files=normal",
+      "--ignore-submodules=none",
+    )) === "";
   const head = () => git("rev-parse", "--verify", "HEAD");
   const localBranch = () => git("symbolic-ref", "--short", "-q", "HEAD");
 
@@ -28,7 +34,8 @@ export async function checkFork(
     if (!(await sameCheckout())) return result("unavailable");
     branch = await localBranch();
     current = await head();
-    if (!/^[a-zA-Z0-9][\w./-]*$/u.test(branch) || !commit.test(current)) return result("unavailable");
+    if (!/^[a-zA-Z0-9][\w./-]*$/u.test(branch) || !commit.test(current))
+      return result("unavailable");
     const ref = `refs/heads/${branch}`;
     const remote = await git("ls-remote", "--refs", "--exit-code", repository, ref);
     const [sha, fullName] = remote.split("\t");
@@ -39,7 +46,14 @@ export async function checkFork(
     if (expected !== target) return result("available");
     if (!(await canApply(branch, current, target))) return result("available");
 
-    await git("fetch", "--no-write-fetch-head", "--no-tags", "--no-recurse-submodules", repository, target);
+    await git(
+      "fetch",
+      "--no-write-fetch-head",
+      "--no-tags",
+      "--no-recurse-submodules",
+      repository,
+      target,
+    );
     if ((await git("merge-base", current, target)) !== current) return result("diverged");
     if (!(await sameCheckout()) || (await localBranch()) !== branch || (await head()) !== current) {
       return result("unavailable");

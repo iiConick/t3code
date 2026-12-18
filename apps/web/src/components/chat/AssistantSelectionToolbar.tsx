@@ -328,7 +328,7 @@ export function AssistantSelectionToolbar({
             dismiss();
           }}
         >
-          <HighlighterIcon aria-hidden="true" className="size-4 text-primary" />
+          <HighlighterIcon aria-hidden="true" className="size-4 text-aimax" />
           {gt`Create skill`}
         </Button>
       )}
