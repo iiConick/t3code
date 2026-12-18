@@ -10,6 +10,12 @@ module.exports = async ({ appOutDir, electronPlatformName, arch, packager }) => 
     console.log(`[server-compile-cache] Skipping unsupported target ${electronPlatformName}`);
     return;
   }
+  // Native Windows jobs would put hundreds of loose bytecode files in NSIS.
+  // Use the normal first-run cache, as cross-built Windows releases do.
+  if (electronPlatformName === "win32" && process.env.IICONICK_RELEASE === "1") {
+    console.log("[server-compile-cache] Deferring Windows bytecode to first run");
+    return;
+  }
   // Generating the cache runs the bundle, and a PR preview's bundle must never run next to signing secrets.
   if (process.env.T3CODE_DESKTOP_UNTRUSTED_BUNDLE === "true") {
     console.log("[server-compile-cache] Skipping untrusted bundle");
