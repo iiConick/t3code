@@ -2,7 +2,8 @@ import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { deadlineAfter } from "@t3tools/client-runtime/clock";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useDashboardState } from "../components/dashboard/dashboardState";
+import { createFileRoute, Navigate, useRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -33,6 +34,7 @@ const PRIMARY_STARTUP_TIMEOUT_MS = 5_000;
 
 function ChatIndexRouteView() {
   const { authGateState } = Route.useRouteContext();
+  const { state } = useDashboardState();
   const { environments, isReady } = useEnvironments();
 
   if (authGateState.status === "hosted-static") {
@@ -40,6 +42,7 @@ function ChatIndexRouteView() {
     if (environments.length === 0) return <HostedEmptyState />;
   }
 
+  if (state.landing) return <Navigate to="/dashboard" replace />;
   return <IndexDraftLanding />;
 }
 

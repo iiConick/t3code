@@ -156,6 +156,7 @@ import {
   useRetainedContextPayloads,
 } from "./composerContextUndo";
 import { ComposerBanner } from "./ComposerBanner";
+import { BrainComposerBar } from "./ProjectBrain";
 import { ReadAloudBar } from "./ReadAloudBar";
 import { composerMainSurfaceClassName } from "./ComposerSurface";
 import { CollapsedComposerPromptPreview } from "./CollapsedComposerPromptPreview";
@@ -4673,6 +4674,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         // Zero height, so the composer and its banners keep their place under the floating meter.
         <div className="relative">{dictationPill}</div>
       )}
+      <BrainComposerBar />
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />

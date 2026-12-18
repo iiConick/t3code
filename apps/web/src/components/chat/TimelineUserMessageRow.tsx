@@ -68,6 +68,8 @@ import {
 } from "./SnapShotAttachmentDetails";
 import { GuestMessageName, guestBubbleClassName } from "./guestMessageStyle";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { MessageContextButton } from "./ProjectBrain";
+import { MessageSkillButton } from "./SkillStudio";
 import { promptLinkFor } from "../promptLinks/copyPromptLink";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { formatBytes } from "../../lib/formatBytes";
@@ -1087,6 +1089,8 @@ function UserTimelineRow({
         {typeof revertTurnCount === "number" && (
           <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
         )}
+        <MessageContextButton messageId={row.message.id} role="user" text={plainText} />
+        <MessageSkillButton messageId={row.message.id} role="user" text={plainText} />
         {copyText && (
           <MessageCopyButton
             text={contextClipboardFragment ? copyText : plainText}

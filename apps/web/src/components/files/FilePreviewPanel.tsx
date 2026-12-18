@@ -139,12 +139,14 @@ import {
   FileSurfaceFailure,
   FileSurfaceLoading,
 } from "./fileSurfaceChrome";
+import { useCaptureContext } from "../chat/ProjectBrain";
 import SourceFilePreview, { type ReadOnlySourceQuoteSelection } from "./ReadOnlySourcePreview";
 import {
   type FileLineSelectionRange,
   FileSelectionToolbar,
   hasNonCollapsedEditorSelection,
   type ResolvedFileSelection,
+  selectedEditorText,
   resolveEditorSelectedLineRange,
   resolveMountedLineSelectionPlacement,
   resolveVisibleSelectionPlacement,
@@ -988,6 +990,7 @@ function EditableFileSurface({
   onPendingChange,
   onEditorChange,
 }: EditableFileSurfaceProps) {
+  const capture = useCaptureContext();
   const diffThemeName = useDiffThemeName(resolvedTheme);
   const gt = useGT();
   const messages = useMessages();
@@ -1385,6 +1388,26 @@ function EditableFileSurface({
           toolbarElementRef={toolbarElementRef}
           resolveSelection={resolveEditorSelection}
           onQuote={quoteSelectedRange}
+          onCapture={
+            capture
+              ? ({ startLine, endLine }) => {
+                  const selected = selectedEditorText(
+                    currentContents(),
+                    editorRef.current?.getViewState().selections,
+                  );
+                  if (selected)
+                    capture(
+                      selected,
+                      relativePath +
+                        " · L" +
+                        startLine +
+                        (endLine > startLine ? "–" + endLine : ""),
+                    );
+                  editorRef.current?.setSelections([]);
+                  surfaceRef.current?.ownerDocument.defaultView?.getSelection()?.removeAllRanges();
+                }
+              : undefined
+          }
           onComment={commentSelectedRange}
         />
       </div>

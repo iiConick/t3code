@@ -6,7 +6,15 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { MessagesSquareIcon, QuoteIcon, Volume2Icon } from "lucide-react";
+import { useSkillStudio } from "./SkillStudio";
+import { useCaptureContext } from "./ProjectBrain";
+import {
+  ListPlusIcon,
+  BookPlusIcon,
+  MessagesSquareIcon,
+  QuoteIcon,
+  Volume2Icon,
+} from "lucide-react";
 import { use, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
@@ -50,6 +58,7 @@ export function AssistantSelectionToolbar({
   };
 }) {
   const [selection, setSelection] = useState<{
+    prompt: boolean;
     citation: AssistantCitation;
     placement: Pick<
       Parameters<typeof resolveSelectionToolbarPosition>[0],
@@ -57,6 +66,9 @@ export function AssistantSelectionToolbar({
     >;
     sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
+  const openSkills = useSkillStudio(true);
+  const capture = useCaptureContext();
+  const includePrompts = openSkills !== null || capture !== null;
   const toolbarRef = useRef<HTMLDivElement>(null);
   const citeButtonRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
@@ -133,8 +145,11 @@ export function AssistantSelectionToolbar({
     const clear = () => setSelection(null);
     const update = () => {
       const nativeSelection = view.getSelection();
-      const captured = captureAssistantTextSelection(viewport, nativeSelection);
-      const messageId = captured?.source.dataset.assistantCitationSource;
+      const captured = captureAssistantTextSelection(viewport, nativeSelection, includePrompts);
+      const prompt = captured?.source.hasAttribute("data-user-message-body") === true;
+      const messageId = prompt
+        ? captured?.source.closest<HTMLElement>("[data-message-role=user]")?.dataset.messageId
+        : captured?.source.dataset.assistantCitationSource;
       if (!captured || !messageId) {
         clear();
         return;
@@ -192,6 +207,7 @@ export function AssistantSelectionToolbar({
         return;
       }
       setSelection({
+        prompt,
         sourceAnchor: { source: captured.source, range: captured.range, viewport },
         citation: {
           version: 1,
@@ -225,7 +241,7 @@ export function AssistantSelectionToolbar({
       actions.dispose();
       actionsRef.current = null;
     };
-  }, [hiddenThread, threadRef, view, viewport]);
+  }, [hiddenThread, threadRef, view, viewport, includePrompts]);
 
   if (!selection) return null;
   const tooLong = selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
@@ -245,14 +261,15 @@ export function AssistantSelectionToolbar({
     dismiss();
   };
   const { messageId } = selection.citation;
-  const readable = readFromHere?.canRead(messageId) === true;
+  const readable = !selection.prompt && readFromHere?.canRead(messageId) === true;
   const read = () => {
     const { range } = selection.sourceAnchor;
     readFromHere?.read(messageId, range.startContainer, range.startOffset);
     view.getSelection()?.removeAllRanges();
     dismiss();
   };
-  if (!onCite && !onAskInSideChat && !readable) return null;
+  if (!capture && !openSkills && (selection.prompt || (!onCite && !onAskInSideChat && !readable)))
+    return null;
   return createPortal(
     <div
       ref={toolbarRef}
@@ -268,7 +285,7 @@ export function AssistantSelectionToolbar({
         }
       }}
     >
-      {onCite ? (
+      {!selection.prompt && onCite ? (
         <Button
           ref={citeButtonRef}
           type="button"
@@ -285,10 +302,44 @@ export function AssistantSelectionToolbar({
             : gt({ context: "verb, button that quotes the selected text" })`Cite`}
         </Button>
       ) : null}
-      {onAskInSideChat ? (
+      {!selection.prompt && onAskInSideChat ? (
         <Button type="button" size="sm" variant="ghost" disabled={tooLong} onClick={askInSideChat}>
           <MessagesSquareIcon aria-hidden="true" />
           {gt`Ask in side chat`}
+        </Button>
+      ) : null}
+      {capture ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            capture(selection.citation.text, selection.prompt ? gt`Prompt` : gt`Reply`, messageId);
+            view.getSelection()?.removeAllRanges();
+            dismiss();
+          }}
+        >
+          <ListPlusIcon aria-hidden="true" />
+          {gt`Add to context`}
+        </Button>
+      ) : null}
+      {openSkills ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            openSkills({
+              messageId,
+              text: selection.citation.text,
+              role: selection.prompt ? "user" : "assistant",
+            });
+            view.getSelection()?.removeAllRanges();
+            dismiss();
+          }}
+        >
+          <BookPlusIcon aria-hidden="true" />
+          {gt`Create skill`}
         </Button>
       ) : null}
       {readable ? (

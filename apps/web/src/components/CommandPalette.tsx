@@ -78,6 +78,7 @@ import {
   LinkIcon,
   MessageSquareIcon,
   PaletteIcon,
+  PawPrintIcon,
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
@@ -87,6 +88,9 @@ import {
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
+  GlobeIcon,
+  LayoutDashboardIcon,
+  PuzzleIcon,
   WorkflowIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
@@ -135,6 +139,7 @@ import { threadEnvironment } from "../state/threads";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
+import { chatGPTDotName, DOT_PRODUCT_NAME, useChatGPTDot } from "../browser/useChatGPTDot";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { useScratchProject } from "../hooks/useScratchProject";
@@ -527,9 +532,7 @@ function OpenCommandPaletteDialog(props: {
     setHighlightedItemValue(null);
   }
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
-  const boringSidebarEnabled = useClientSettings((settings) =>
-    settings.labsWarningAccepted ? settings.boringSidebarEnabled : null,
-  );
+  const projectChatsEnabled = useClientSettings((settings) => settings.projectChatsEnabled);
   const moveWorkspace = useAtomCommand(projectEnvironment.moveThreadWorkspace, {
     reportFailure: false,
   });
@@ -635,9 +638,11 @@ function OpenCommandPaletteDialog(props: {
       )
     : null;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const activeThreadHasSubagents = useThreadHasSubagents(
-    activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null,
-  );
+  const activeThreadRefForActions = activeThread
+    ? scopeThreadRef(activeThread.environmentId, activeThread.id)
+    : null;
+  const chatGPTDot = useChatGPTDot(activeThreadRefForActions, primaryEnvironmentId);
+  const activeThreadHasSubagents = useThreadHasSubagents(activeThreadRefForActions);
   const { changeThemeItem, changeAppearanceItem, themeEditorItem } = useCommandPaletteThemeItems();
   const portForwardItem = useCommandPalettePortForwardItem({
     activeThread: activeThread ?? null,
@@ -1975,21 +1980,31 @@ function OpenCommandPaletteDialog(props: {
 
   actionItems.push(themeEditorItem);
 
-  if (boringSidebarEnabled !== null) {
+  if (chatGPTDotName) {
     actionItems.push({
       kind: "action",
-      value: "action:toggle-boring-sidebar",
-      title: boringSidebarEnabled ? gt`Turn off boring sidebar` : gt`Turn on boring sidebar`,
-      searchTerms: [
-        "toggle boring sidebar",
-        "group by project",
-        "project folders",
-        gt`Boring sidebar (group by project)`,
-      ],
-      icon: <FolderIcon className={ITEM_ICON_CLASS} />,
-      run: () => updateClientSettings({ boringSidebarEnabled: !boringSidebarEnabled }),
+      value: "action:chatgpt-dot",
+      title: chatGPTDotName,
+      description: DOT_PRODUCT_NAME,
+      searchTerms: ["ChatGPT", "Dot", chatGPTDotName],
+      icon: <PawPrintIcon className={ITEM_ICON_CLASS} />,
+      run: () => chatGPTDot.open(),
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:toggle-boring-sidebar",
+    title: projectChatsEnabled ? gt`Show inbox` : gt`Show project chats`,
+    searchTerms: [
+      "toggle boring sidebar",
+      "group by project",
+      "project folders",
+      gt`Project chats`,
+    ],
+    icon: <FolderIcon className={ITEM_ICON_CLASS} />,
+    run: () => updateClientSettings({ projectChatsEnabled: !projectChatsEnabled }),
+  });
 
   if (environments.some((environment) => environment.serverConfig !== null)) {
     actionItems.push({
@@ -2063,6 +2078,60 @@ function OpenCommandPaletteDialog(props: {
       );
     },
   });
+
+  actionItems.push(
+    {
+      kind: "action",
+      value: "action:dashboard",
+      searchTerms: ["dashboard", "board", "widgets", "home", "customize"],
+      title: gt`Open dashboard`,
+      icon: <LayoutDashboardIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "dashboard.open",
+      run: async () => {
+        await navigate({ to: "/dashboard", search: {} });
+      },
+    },
+    {
+      kind: "action",
+      value: "action:addons",
+      searchTerms: [
+        "gallery",
+        "marketplace",
+        "skill",
+        "add-on",
+        "addons",
+        "widget",
+        "dashboard",
+        "import",
+        "share",
+        "checklist",
+      ],
+      title: gt`Browse add-ons`,
+      icon: <PuzzleIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/dashboard", search: { view: "gallery" } });
+      },
+    },
+    {
+      kind: "action",
+      value: "action:community",
+      searchTerms: [
+        "community",
+        "gallery",
+        "marketplace",
+        "public",
+        "install",
+        "add-ons",
+        "skills",
+        "share",
+      ],
+      title: gt`Browse community add-ons`,
+      icon: <GlobeIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/dashboard", search: { view: "community" } });
+      },
+    },
+  );
 
   if (workflowsReachable) {
     actionItems.push({

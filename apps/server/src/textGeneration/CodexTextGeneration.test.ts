@@ -1,3 +1,6 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- A Windows directory junction tests canonicalization without requiring symlink privileges.
+import * as NodeFSP from "node:fs/promises";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
@@ -16,7 +19,6 @@ import { CodexSettings, ProviderInstanceId } from "@t3tools/contracts";
 
 import * as ServerConfig from "../config.ts";
 import { makeProcessProbe, processProbeSource } from "../testUtils/processProbe.ts";
-import type * as TextGeneration from "./TextGeneration.ts";
 import { makeCodexTextGeneration } from "./CodexTextGeneration.ts";
 import { writeFakeCli } from "@t3tools/provider-testing/fakeCli";
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
@@ -37,6 +39,7 @@ interface FakeCodexInput {
   forbidArg?: string;
   mcpServers?: ReadonlyArray<{ name: string; enabled: boolean }> | number;
   requiredCwd?: string;
+  requireTempCwd?: boolean;
   requireInstructions?: string;
   requireCanonicalOutputPath?: boolean;
   requireDaybreakOff?: boolean;
@@ -49,6 +52,7 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
     forbidArg: input.forbidArg ?? null,
     mcpServers: input.mcpServers ?? [],
     requiredCwd: input.requiredCwd ?? null,
+    requireTempCwd: input.requireTempCwd ?? false,
     requireInstructions: input.requireInstructions ?? null,
     requireCanonicalOutputPath: input.requireCanonicalOutputPath ?? false,
     requireDaybreakOff: input.requireDaybreakOff ?? false,
@@ -62,6 +66,7 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
       name: "codex",
       source: [
         'import * as NodeFS from "node:fs";',
+        'import * as NodePath from "node:path";',
         `const check = ${check};`,
         "const args = process.argv.slice(2);",
         'if (args.includes("--version")) {',
@@ -126,6 +131,7 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
         "}",
         'if (check.requireDaybreakOff && daybreak) fail("Daybreak is unavailable for this model", 15);',
         'if (check.requiredCwd !== null && process.cwd() !== check.requiredCwd) fail("cannot inspect checkout", 10);',
+        'if (check.requireTempCwd && (outputPath === null || NodeFS.realpathSync(process.cwd()) !== NodePath.dirname(outputPath))) fail("librarian should not load project instructions", 17);',
         "if (check.requireCanonicalOutputPath && outputPath !== null && NodeFS.realpathSync(outputPath) !== outputPath) {",
         '  fail("output path is not canonical: " + outputPath, 16);',
         "}",
@@ -159,7 +165,9 @@ function withFakeCodexEnv<A, E, R>(
     defaultModel?: string;
     cliVersion?: string | null;
   },
-  effectFn: (textGeneration: TextGeneration.TextGeneration["Service"]) => Effect.Effect<A, E, R>,
+  effectFn: (
+    textGeneration: Effect.Success<ReturnType<typeof makeCodexTextGeneration>>,
+  ) => Effect.Effect<A, E, R>,
 ) {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -188,6 +196,64 @@ function withFakeCodexEnv<A, E, R>(
 }
 
 it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
+  it.effect("reviews memory with a dedicated read-only project librarian", () =>
+    Effect.gen(function* () {
+      const review = {
+        summary: "New decision",
+        changes: [
+          {
+            previousPath: "",
+            path: "Decisions/API.md",
+            body: "Use v2",
+            reason: "Confirmed by owner",
+          },
+        ],
+      };
+      const result = yield* withFakeCodexEnv(
+        {
+          output: JSON.stringify(review),
+          requireTempCwd: true,
+          models: ["other-model"],
+          cliVersion: "0.170.0",
+          requireArg:
+            "--ephemeral --thread-source project_librarian --skip-git-repo-check -s read-only --model gpt-5.4-mini",
+        },
+        (agent) =>
+          agent.reviewBrain({
+            cwd: process.cwd(),
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+            prompt: "Extract lasting decisions.",
+          }),
+      );
+      expect(result).toEqual(review);
+    }),
+  );
+
+  it.effect("generates a structured skill with a separate ephemeral read-only Codex process", () =>
+    Effect.gen(function* () {
+      const draft = {
+        description: "For evidence checks",
+        instructions: "Cite a section for each claim.",
+      };
+      const result = yield* withFakeCodexEnv(
+        {
+          output: JSON.stringify(draft),
+          models: ["other-model"],
+          cliVersion: "0.170.0",
+          requireArg:
+            "--ephemeral --thread-source skill_manager --skip-git-repo-check -s read-only --model gpt-5.4-mini",
+        },
+        (agent) =>
+          agent.draftSkill({
+            cwd: process.cwd(),
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+            prompt: "Make a research skill.",
+          }),
+      );
+      expect(result).toEqual(draft);
+    }),
+  );
+
   it.effect("kills a stalled exec CLI when its request is interrupted", () =>
     Effect.gen(function* () {
       const probe = yield* makeProcessProbe;
@@ -423,7 +489,11 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
       const realTemp = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-codex-real-" });
       const linkParent = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-codex-link-" });
       const linkedTemp = path.join(linkParent, "tmp");
-      yield* fs.symlink(realTemp, linkedTemp);
+      if ((yield* HostProcess.Platform) === "win32") {
+        yield* Effect.promise(() => NodeFSP.symlink(realTemp, linkedTemp, "junction"));
+      } else {
+        yield* fs.symlink(realTemp, linkedTemp);
+      }
       const restoreTempDirectory = setTempDirectory(linkedTemp);
       yield* Effect.addFinalizer(() => Effect.sync(restoreTempDirectory));
       yield* withFakeCodexEnv(

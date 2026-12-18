@@ -1,3 +1,4 @@
+import { communityRelease } from "@t3tools/shared/communityBuild";
 import {
   AuthSettingsWriteScope,
   type EnvironmentId,
@@ -292,7 +293,7 @@ async function starRepository(environmentId: EnvironmentId) {
  * or once the environment's GitHub account starred the repo.
  */
 export async function recordPromptSent(environmentId: EnvironmentId): Promise<void> {
-  if (shownThisSession || promptCheckInFlight || isDismissedAnywhere()) return;
+  if (communityRelease || shownThisSession || promptCheckInFlight || isDismissedAnywhere()) return;
   try {
     const sent = (getLocalStorageItem(SENT_KEY, Schema.Number) ?? 0) + 1;
     setLocalStorageItem(SENT_KEY, sent, Schema.Number);

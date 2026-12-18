@@ -879,7 +879,7 @@ export function ThreadTopStatusLabel(props: {
 
 type SidebarThreadRowProps = {
   thread: SidebarThreadSummary;
-  // "folder" is a one-line row inside a boring sidebar project folder;
+  // "folder" is a one-line row inside a project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
   // "outline" is a row under a thread group.
   variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
@@ -1987,6 +1987,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               titleLineItems
             ) : null}
             {pinIndicator}
+            {inFolder && !outline && variantAction === "unsettle" ? (
+              <CircleCheckIcon
+                role="img"
+                aria-label={gt({ context: "sidebar section" })`Settled`}
+                className="size-3 shrink-0 text-muted-foreground/65"
+              />
+            ) : null}
+            {inFolder && !outline && variantAction === "unsnooze" && props.snoozedUntil === null ? (
+              <AlarmClockIcon
+                role="img"
+                aria-label={gt({ context: "sidebar section" })`Snoozed`}
+                className="size-3 shrink-0 text-muted-foreground"
+              />
+            ) : null}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("issues") ? null : issueBadge}
@@ -2045,7 +2059,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     <span className="text-xs">
                       <RelativeTimeLabel
                         timestamp={
-                          variantAction === "unsettle"
+                          variantAction === "unsettle" && !inFolder
                             ? resolveSettledThreadTimestamp(thread)
                             : resolveThreadActivityTimestamp(thread)
                         }

@@ -351,6 +351,9 @@ import {
   withUsageLimitsCommands,
 } from "@t3tools/shared/usageLimits";
 import * as AgentSessionScanner from "./project/AgentSessionScanner.ts";
+import * as AddonGallery from "./project/AddonGallery.ts";
+import * as ProjectBrain from "./project/ProjectBrain.ts";
+import * as SkillStudio from "./project/SkillStudio.ts";
 import * as AgentSessionImporter from "./project/AgentSessionImporter.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import { requestUrl } from "./requestUrl.ts";
@@ -3410,6 +3413,12 @@ const layerWsRpc = (
         const repositoryIdentityResolver =
           yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
         const agentSessionScanner = yield* AgentSessionScanner.AgentSessionScanner;
+        const skillStudio = yield* SkillStudio.make;
+        const projectBrain = yield* ProjectBrain.make;
+        const addonGallery = yield* AddonGallery.make(
+          currentSessionId,
+          currentSession.scopes.includes(AuthSettingsWriteScope),
+        );
         const agentSessionImporter = yield* AgentSessionImporter.AgentSessionImporter;
         const checkpointDiffQuery = yield* CheckpointDiffQuery.CheckpointDiffQuery;
         const nativeChildWork = yield* NativeChildWorkQuery.NativeChildWorkQuery;
@@ -4673,7 +4682,13 @@ const layerWsRpc = (
             ).pipe(Effect.andThen(taskFolders.layoutCommands(input.projectId))),
           [WS_METHODS.attachmentsCreateUploadUrl]: (input) => issueAttachmentUploadUrl(input),
           [WS_METHODS.attachmentsDelete]: (input) => deletePendingAttachment(input.attachmentId),
-          [WS_METHODS.agentSessionsScan]: () => agentSessionScanner.scan,
+          [WS_METHODS.skillStudio]: (input) => skillStudio(input),
+          [WS_METHODS.projectBrain]: (input) => projectBrain(input),
+          [WS_METHODS.addonGallery]: (input) => addonGallery(input),
+          [WS_METHODS.agentSessionsScan]: () =>
+            currentSession.scopes.includes(AuthOrchestrationOperateScope)
+              ? agentSessionScanner.scanForImport
+              : agentSessionScanner.scan,
           [WS_METHODS.agentSessionsImport]: (input) =>
             agentSessionImporter.importRecentAgentThreads(input),
           [WS_METHODS.assetsCreateUrl]:

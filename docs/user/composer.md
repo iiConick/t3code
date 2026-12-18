@@ -2,6 +2,8 @@
 
 Use the composer to send prompts, attach files, reference threads or pull requests, invoke skills, and steer or queue follow-ups.
 
+In project chats on desktop and web, open [Second Brain and the context tray](./project-brain.md) to gather excerpts, reuse notes across chats and review updates with a dedicated agent.
+
 ## Limits and large pastes
 
 - **Message length**: Up to 120,000 characters.
@@ -164,6 +166,21 @@ Queued messages appear at the end of the thread (web/desktop) or above the compo
 If you stop the agent or the server restarts, queued messages pause in order. Click **Resume** in an empty composer (or send a new message) to continue. When the provider supports native continuation, **Resume** continues without sending a new prompt.
 
 ## Commands and skills
+
+### Create and manage skills in the desktop and web app
+
+In a saved chat, highlight part of a prompt or reply and choose **Create skill**. To capture an entire message, use the book with a plus beside Copy. For a workflow that developed across several turns, open **Skills → From this chat** in the header.
+
+1. Give the skill a name. A name like `Review Paper` becomes `$review-paper`.
+2. Choose **Project** to save in the active workspace or worktree under `.agents/skills/<name>/SKILL.md`. Choose **Personal** to save under the Codex home on the connected computer, usually `~/.codex/skills/<name>/SKILL.md`. Project files may appear in Git.
+3. Use **Use as written** to keep the exact prompt, or **Write manually** for a blank skill. In a Codex chat, **Generate draft** starts a separate read-only Codex process using the chat model and its allowance. Describe what made the answer useful. You can turn off extra chat messages or project notes independently.
+4. Review the description and Markdown instructions. Remove private details and any steps you do not want repeated. **Save skill** writes the file. **Use in chat** adds a mention to your draft. **Insert instructions** inserts the text itself. Neither sends a message.
+
+Open **Skills** to search by name or description, edit a skill, or select **Refine with AI** and describe a change. To use a new example, highlight it and select **Create skill → Update existing skill**. You can undo the last refinement before saving. The library covers editable personal and project skills. Plugin skills stay with their provider.
+
+The agent receives the highlighted text, project name, your guidance and any current draft. Optional context includes excerpts from up to nine nearby messages or 16 recent messages, and up to 3,000 characters each from the workspace’s `AGENTS.md` and `README.md`. Codex runs in the project directory and can also load its own project instructions. For older messages, only the available turn may be included. Manual editing makes no generation request.
+
+### Invoke a skill
 
 Type `/` for commands or `$` for skills from the selected environment and provider.
 

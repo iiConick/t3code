@@ -4,7 +4,7 @@ import { openEpub } from "./epubPreview";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { remapFileCommentAnnotations } from "./fileCommentAnnotations";
-import { resolveEditorSelectedLineRange } from "./FileSelectionToolbar";
+import { selectedEditorText, resolveEditorSelectedLineRange } from "./FileSelectionToolbar";
 import {
   resolveFilePreviewPath,
   shouldShowFileExplorer,
@@ -1648,6 +1648,15 @@ describe("document preview contents", () => {
     for (const url of [...first.assets, ...second.assets]) URL.revokeObjectURL(url);
     expect(second.html).not.toMatch(/https:|script|alert/);
   });
+});
+
+it("preserves selected columns across CRLF lines and reversed code ranges", () => {
+  expect(
+    selectedEditorText("ignore: one\r\ntwo :ignore\r\nthree", [
+      { start: { line: 1, character: 3 }, end: { line: 0, character: 8 } },
+      { start: { line: 2, character: 0 }, end: { line: 2, character: 5 } },
+    ]),
+  ).toBe("one\ntwo\nthree");
 });
 
 describe("resolveEditorSelectedLineRange", () => {

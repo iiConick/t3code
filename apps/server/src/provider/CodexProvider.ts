@@ -142,6 +142,7 @@ export const codexRoutesSpendNativeQuota = (
 
 const CODEX_APP_SERVER_PROBE_FORCE_KILL_AFTER = "2 seconds" as const;
 const CODEX_CATALOG_REFRESH_TIMEOUT_MS = 3_000;
+const CODEX_PLUGIN_DISCOVERY_TIMEOUT_MS = 6_000;
 const CODEX_CONFIG_PROBE_TIMEOUT_MS = 3_000;
 const CODEX_CATALOG_REFRESH_POLL = "100 millis" as const;
 const CODEX_CLIENT_NAME = "T3 Code";
@@ -591,6 +592,47 @@ const withCodexDiscoveryDeadline = Effect.fnUntraced(function* <A, E, R>(
   );
 });
 
+const requestCodexSkills = Effect.fn("requestCodexSkills")(function* (
+  client: CodexClient.CodexAppServerClient["Service"],
+  cwd: string,
+  deadlineMs = Infinity,
+) {
+  // A new app-server can list installed ChatGPT plugins before its background
+  // sync makes their skills visible. Keep the local result on older or offline CLIs.
+  const pluginDeadline = Math.min(
+    deadlineMs - 1_000,
+    DateTime.toEpochMillis(yield* DateTime.now) + CODEX_PLUGIN_DISCOVERY_TIMEOUT_MS,
+  );
+  const installed = yield* withCodexDiscoveryDeadline(
+    client.request("plugin/installed", { cwds: [cwd] }),
+    pluginDeadline,
+  ).pipe(Effect.orElseSucceed(() => undefined));
+  const list = client.request("skills/list", { cwds: [cwd], forceReload: true });
+  const initial = yield* list;
+  if (!installed) return initial;
+
+  // Remote bundles load together. Some plugins have no skills, so waiting for
+  // every installed plugin would always exhaust the probe budget.
+  const remoteIds = new Set(
+    installed.marketplaces.flatMap((marketplace) =>
+      marketplace.plugins
+        .filter((plugin) => plugin.installed && plugin.enabled && plugin.source.type === "remote")
+        .map((plugin) => plugin.id),
+    ),
+  );
+  const hasRemoteSkills = (response: CodexSchema.V2SkillsListResponse) =>
+    response.data.some((entry) =>
+      entry.skills.some((skill) => skill.pluginId != null && remoteIds.has(skill.pluginId)),
+    );
+  if (remoteIds.size === 0 || hasRemoteSkills(initial)) return initial;
+
+  const refreshed = yield* withCodexDiscoveryDeadline(
+    list.pipe(Effect.delay("400 millis"), Effect.repeat({ until: hasRemoteSkills })),
+    pluginDeadline,
+  ).pipe(Effect.orElseSucceed(() => undefined));
+  return refreshed ?? initial;
+});
+
 /**
  * Every Codex client on the machine shares that file, and the backend tailors
  * the catalog to each client's originator: the plain CLI does not get Sol
@@ -806,7 +848,7 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
   const deadlineMs = spawnedAtMs + input.probeTimeoutMs - CODEX_DISCOVERY_MARGIN_MS;
   const discovery = yield* Effect.all(
     [
-      withCodexDiscoveryDeadline(client.request("skills/list", { cwds: [input.cwd] }), deadlineMs),
+      withCodexDiscoveryDeadline(requestCodexSkills(client, input.cwd, deadlineMs), deadlineMs),
       accountResponse.account?.type === "chatgpt"
         ? requestCodexChatGptModels({
             client,
@@ -935,7 +977,7 @@ export const probeCodexSkillsForCwd = Effect.fn("probeCodexSkillsForCwd")(functi
     ...input,
     environment: providerProbeEnvironment(input.environment ?? process.env),
   });
-  const skillsResponse = yield* client.request("skills/list", { cwds: [input.cwd] });
+  const skillsResponse = yield* requestCodexSkills(client, input.cwd);
   return parseCodexSkillsListResponse(skillsResponse, input.cwd);
 });
 
@@ -1006,7 +1048,7 @@ export const makeCodexSkillsProbe = Effect.fn("makeCodexSkillsProbe")(function* 
   }) {
     const { cwd, ...rest } = input;
     const skillsResponse = yield* helper.withClient(rest, (client) =>
-      client.request("skills/list", { cwds: [cwd], forceReload: true }),
+      requestCodexSkills(client, cwd),
     );
     return parseCodexSkillsListResponse(skillsResponse, cwd);
   });

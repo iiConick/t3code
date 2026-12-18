@@ -755,7 +755,14 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         const links = yield* makeTempDir("t3code-workspace-links-");
         const unknown = yield* makeTempDir("t3code-workspace-unknown-");
         yield* fileSystem.makeDirectory(path.join(configBaseDir, "state-repo"));
-        yield* fileSystem.symlink(path.join(configBaseDir, "state-repo"), path.join(links, "repo"));
+        const target = path.join(configBaseDir, "state-repo");
+        const link = path.join(links, "repo");
+        if (HostProcess.Platform.defaultValue() === "win32") {
+          // Directory junctions exercise the same real-path check without a symlink privilege.
+          NodeFS.symlinkSync(target, link, "junction");
+        } else {
+          yield* fileSystem.symlink(target, link);
+        }
         const hiddenCheckouts: Array<string> = [];
         for (const [main, config] of [
           [unknown, null],
@@ -1324,6 +1331,97 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
 
         expect(threads[0]?.providerInstanceId).toBe("codex-work");
       }),
+    );
+
+    it.effect(
+      "offers registered folders and scratch checkouts, and limits older chats to their own project",
+      () =>
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const nowMs = Date.parse("2026-11-08T12:00:00.000Z");
+          yield* TestClock.setTime(nowMs);
+          const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
+          const codexHomePath = yield* makeTempDir("t3code-codex-home-");
+          const homeDir = yield* makeTempDir("t3code-home-");
+          const checkout = path.join(homeDir, "Documents", "Codex", "2026-08-03", "music");
+          const registered = path.join(homeDir, "Downloads", "notes");
+          const scratch = path.join(homeDir, "Downloads", "temp");
+          const missing = path.join(homeDir, "missing");
+          for (const folder of [path.join(checkout, ".git"), registered, scratch]) {
+            yield* fileSystem.makeDirectory(folder, { recursive: true });
+          }
+          yield* Effect.sync(() => {
+            const db = new NodeSqlite.DatabaseSync(path.join(codexHomePath, "state_5.sqlite"));
+            try {
+              db.exec(`CREATE TABLE projects(id TEXT, name TEXT, position INTEGER);
+              CREATE TABLE project_roots(project_id TEXT, position INTEGER, path TEXT);
+              INSERT INTO projects VALUES ('1', 'Composition', 0);`);
+              db.prepare("INSERT INTO project_roots VALUES ('1', 0, ?)").run(registered);
+            } finally {
+              db.close();
+            }
+          });
+          for (const [index, cwd] of [checkout, checkout, scratch, missing, homeDir].entries()) {
+            const id = "019a5f00-0000-7000-8000-00000000000" + index;
+            yield* writeTranscript({
+              filePath: path.join(
+                codexHomePath,
+                "sessions",
+                "2026",
+                "09",
+                "08",
+                `rollout-2026-09-08T08-00-00-${id}.jsonl`,
+              ),
+              contents: [
+                encodeTranscriptRecord({ type: "session_meta", payload: { id, cwd } }),
+                encodeTranscriptRecord({
+                  type: "event_msg",
+                  payload: { type: "user_message", message: index === 0 ? "Older" : "Recent" },
+                }),
+              ].join("\n"),
+              mtimeMs: nowMs - (index === 0 ? 60 : 1) * 86400000,
+            });
+          }
+          yield* Effect.gen(function* () {
+            const scanner = yield* AgentSessionScanner.AgentSessionScanner;
+            const result = yield* scanner.scanForImport;
+            expect(result.candidates).toHaveLength(2);
+            expect(result.candidates.find((row) => row.path === registered)).toMatchObject({
+              title: "Composition",
+              threadCount: 0,
+            });
+            expect(result.excluded).toEqual(
+              expect.arrayContaining([
+                { path: scratch, reason: "scratch" },
+                { path: missing, reason: "missing" },
+                { path: homeDir, reason: "protected" },
+              ]),
+            );
+            const choices = result.candidates.find((row) => row.path === checkout)?.conversations;
+            expect(choices).toHaveLength(2);
+            const older = choices![1]!.key;
+            const titles = (root: string, keys?: string[]) =>
+              scanner.recentThreads(root, [], keys).pipe(
+                Stream.runCollect,
+                Effect.map((rows) =>
+                  Array.from(rows).flatMap((row) =>
+                    row._tag === "Importable" ? [row.thread.title] : [],
+                  ),
+                ),
+              );
+            expect(yield* titles(checkout)).toEqual(["Recent"]);
+            expect(yield* titles(checkout, [older])).toEqual(["Older"]);
+            expect(yield* titles(checkout, [])).toEqual([]);
+            expect(yield* titles(registered, [older])).toEqual([]);
+            const summary = yield* scanner.scan;
+            expect(summary.excluded).toBeUndefined();
+            expect(summary.candidates[0]?.conversations).toBeUndefined();
+          }).pipe(
+            Effect.provide(layerScannerTest({ claudeHomePath, codexHomePath })),
+            Effect.provideService(HostProcess.HomeDirectory, homeDir),
+          );
+        }),
     );
 
     it.effect("imports Codex chats moved from a scratch folder into a Codex project", () =>

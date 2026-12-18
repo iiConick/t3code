@@ -33,6 +33,12 @@ If a turn fails because its workspace folder is missing, T3 pauses sending and s
 
 ## Sidebar layout and organization
 
+On web and desktop, **Project chats** shows conversations in collapsible project folders, newest activity first. Pinned, snoozed, settled, and imported chats appear alongside active ones. Their status and controls stay intact. Select **Show more** in a folder to see older chats. Use the **+** on a folder to start a chat there. To change its icon, right-click the folder and open **Project settings**.
+
+Use **Show inbox** beside Search for the original sections and thread groups. **Show project chats** switches back. Both actions are also in the command palette. The view is saved on this device.
+
+If your build has a **ChatGPT Dot** shortcut, select the paw below Search or find your dot by name in the command palette. In a local desktop thread it opens [ChatGPT Dots](https://chatgpt.com/dots) in the Browser panel. Sign in with the ChatGPT account that owns your dot. The panel uses your T3 browser profile and its [agent access settings](./browser.md#agent-browser-access). To keep your login in your regular browser, use the arrow beside the shortcut. Web, remote threads, and screens without a thread use your regular browser automatically. The shortcut sends no thread text or files to ChatGPT.
+
 - **Resize or hide** (web/desktop): Drag the sidebar's right edge past its minimum width to hide it; hover the left window edge and click or drag the handle to bring it back.
 - **Drop files onto a thread** (web/desktop): Drag files from your computer onto any thread row to open it and attach them to its composer.
 - **Pin and reorder**: Pin a thread from its menu or drag threads between **Pinned**, **Active**, and **Settled** (or drag out of **Snoozed** to wake). On mobile, use **Arrange threads** or **Move up / Move down** in the thread menu. Custom order syncs across devices (requires an up-to-date server).

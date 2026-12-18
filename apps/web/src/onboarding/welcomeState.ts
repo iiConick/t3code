@@ -9,6 +9,10 @@ export const WelcomeImportSelection = Schema.Struct({
   // Projects listed when the selection changed; projects found later get the defaults.
   knownKeys: Schema.Array(Schema.String),
   keys: Schema.Array(Schema.String),
+  // Only explicit choices are stored. Omitted projects use the rolling 30-day window.
+  conversationSelections: Schema.optional(
+    Schema.Record(Schema.String, Schema.Array(Schema.String)),
+  ),
   // Unchecking the main box also leaves out projects found later, until it is checked again.
   optedOut: Schema.Boolean,
 });

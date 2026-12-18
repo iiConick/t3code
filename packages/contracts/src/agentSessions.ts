@@ -29,12 +29,27 @@ export const AgentSessionProjectGit = Schema.Struct({
 });
 export type AgentSessionProjectGit = typeof AgentSessionProjectGit.Type;
 
+export const AgentSessionChoice = Schema.Struct({
+  key: TrimmedNonEmptyString,
+  provider: AgentSessionSource,
+  title: Schema.optional(TrimmedNonEmptyString),
+  lastActiveAt: IsoDateTime,
+});
+export type AgentSessionChoice = typeof AgentSessionChoice.Type;
+
+export const AgentSessionExclusion = Schema.Struct({
+  path: TrimmedNonEmptyString,
+  reason: Schema.Literals(["scratch", "missing", "protected", "worktree"]),
+});
+export type AgentSessionExclusion = typeof AgentSessionExclusion.Type;
+
 export const AgentSessionProjectCandidate = Schema.Struct({
   path: TrimmedNonEmptyString,
   title: TrimmedNonEmptyString,
   projectId: Schema.optional(ProjectId),
   sources: Schema.Array(AgentSessionSource),
   threadCount: NonNegativeInt,
+  conversations: Schema.optional(Schema.Array(AgentSessionChoice)),
   lastActiveAt: Schema.NullOr(IsoDateTime),
   alreadyImported: Schema.Boolean,
   git: Schema.optionalKey(Schema.NullOr(AgentSessionProjectGit)),
@@ -44,6 +59,7 @@ export type AgentSessionProjectCandidate = typeof AgentSessionProjectCandidate.T
 export const AgentSessionScanResult = Schema.Struct({
   candidates: Schema.Array(AgentSessionProjectCandidate),
   scannedAt: IsoDateTime,
+  excluded: Schema.optional(Schema.Array(AgentSessionExclusion)),
   truncated: Schema.optional(Schema.Boolean),
 });
 export type AgentSessionScanResult = typeof AgentSessionScanResult.Type;
@@ -51,6 +67,8 @@ export type AgentSessionScanResult = typeof AgentSessionScanResult.Type;
 export const AgentSessionImportInput = Schema.Struct({
   projectId: ProjectId,
   expectedWorkspaceRoot: Schema.optional(TrimmedNonEmptyString),
+  // Omitted keeps the 30-day default. An explicit empty selection imports only the folder.
+  conversationKeys: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
 });
 export type AgentSessionImportInput = typeof AgentSessionImportInput.Type;
 
@@ -75,6 +93,8 @@ export class AgentSessionImportProjectChangedError extends Schema.TaggedError<Ag
 export const AgentSessionImportResult = Schema.Struct({
   importedCount: NonNegativeInt,
   skippedCount: NonNegativeInt,
+  // A subset of skippedCount that can be read in a fresh, bounded pass.
+  deferredConversationKeys: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
 });
 export type AgentSessionImportResult = typeof AgentSessionImportResult.Type;
 

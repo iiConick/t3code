@@ -1,3 +1,4 @@
+import { DocumentContextToolbar } from "./FileSelectionToolbar";
 import { useAtomValue } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
@@ -643,6 +644,7 @@ export function ChunkedMarkdown(props: {
       onClickCapture={handleFragmentClickCapture}
       onKeyDown={selectRenderedContentOnSelectAll}
     >
+      <DocumentContextToolbar container={container} name={props.relativePath} />
       <LegendList<ChunkItem>
         // The panel keeps this mounted across threads; the initial index only applies on mount.
         key={positionKey}

@@ -91,6 +91,7 @@ try {
         XDG_CONFIG_HOME: NodePath.join(home, ".config"),
         XDG_DATA_HOME: NodePath.join(home, ".local/share"),
         T3CODE_HOME: t3Home,
+        IICONICK_HOME: t3Home,
         T3CODE_TELEMETRY_ENABLED: "false",
         T3CODE_DISABLE_AUTO_UPDATE: "true",
       },
@@ -112,6 +113,18 @@ try {
     step = "opening the thread";
     await thread.click();
     await page.getByText(THREAD_MESSAGE).waitFor({ timeout: STEP_TIMEOUT_MS });
+    if (process.env.IICONICK_RELEASE === "1") {
+      step = "opening the community gallery";
+      await page
+        .getByRole("button", { name: "Dashboard", exact: true })
+        .click({ timeout: STEP_TIMEOUT_MS });
+      await page
+        .getByRole("button", { name: "Community", exact: true })
+        .click({ timeout: STEP_TIMEOUT_MS });
+      await page
+        .getByRole("button", { name: "Share add-on", exact: true })
+        .waitFor({ timeout: STEP_TIMEOUT_MS });
+    }
   } catch (error) {
     try {
       NodeFS.mkdirSync(artifactsDir, { recursive: true });

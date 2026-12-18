@@ -1,3 +1,8 @@
+import {
+  communityBuildDefines,
+  communityBrandPlugins,
+  communityRelease,
+} from "../../scripts/lib/community-build.ts";
 import "vite-plus/test/config";
 import * as NodeOS from "node:os";
 
@@ -30,6 +35,7 @@ const connectConfig: DesktopBridge["connectConfig"] =
     ? { clerkPublishableKey, clerkJwtTemplate, relayUrl }
     : null;
 const publicConfigDefine = {
+  ...communityBuildDefines,
   __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__: JSON.stringify(clerkPublishableKey ?? ""),
   __T3CODE_BUILD_CONNECT_CONFIG__: JSON.stringify(connectConfig),
 };
@@ -94,7 +100,7 @@ export default defineConfig({
       format: "cjs",
       outDir: "dist-electron",
       dts: false,
-      sourcemap: true,
+      sourcemap: !communityRelease,
       outExtensions: () => ({ js: ".cjs" }),
       define: publicConfigDefine,
       // Main only uses a small set of schemas; avoid pulling unused client/RPC re-exports at boot.
@@ -110,6 +116,7 @@ export default defineConfig({
         },
       },
       outputOptions: { codeSplitting: false },
+      plugins: communityBrandPlugins,
       entry: ["src/main.ts"],
       clean: true,
       deps: {
@@ -123,7 +130,7 @@ export default defineConfig({
       format: "cjs",
       outDir: "dist-electron",
       dts: false,
-      sourcemap: true,
+      sourcemap: !communityRelease,
       outExtensions: () => ({ js: ".cjs" }),
       define: publicConfigDefine,
       entry: [
@@ -145,7 +152,7 @@ export default defineConfig({
       format: "cjs",
       outDir: "dist-electron",
       dts: false,
-      sourcemap: true,
+      sourcemap: !communityRelease,
       outExtensions: () => ({ js: ".cjs" }),
       entry: ["src/boot.ts", "src/compileCache.ts", "src/serverCompileCache.ts"],
       clean: false,
@@ -157,7 +164,7 @@ export default defineConfig({
       format: "cjs",
       outDir: "dist-electron",
       dts: false,
-      sourcemap: true,
+      sourcemap: !communityRelease,
       outExtensions: () => ({ js: ".cjs" }),
       define: publicConfigDefine,
       entry: ["src/preload.ts"],
@@ -170,7 +177,7 @@ export default defineConfig({
       format: "cjs",
       outDir: "dist-electron",
       dts: false,
-      sourcemap: true,
+      sourcemap: !communityRelease,
       outExtensions: () => ({ js: ".cjs" }),
       entry: ["src/preview-pick-preload.ts"],
       plugins: [pageWorldFunction()],
@@ -182,7 +189,7 @@ export default defineConfig({
       format: "cjs",
       outDir: "dist-electron",
       dts: false,
-      sourcemap: true,
+      sourcemap: !communityRelease,
       outExtensions: () => ({ js: ".cjs" }),
       entry: ["src/preview-pip-preload.ts"],
     },
@@ -191,7 +198,7 @@ export default defineConfig({
       format: "cjs",
       outDir: "dist-electron",
       dts: false,
-      sourcemap: true,
+      sourcemap: !communityRelease,
       outExtensions: () => ({ js: ".cjs" }),
       entry: ["src/mac-permission-preload.ts"],
     },

@@ -1,5 +1,9 @@
 // Context tags are runtime singletons; drivers need multiple instances.
 import type {
+  SkillDraft,
+  BrainSuggestions,
+  ModelSelection,
+  TextGenerationError,
   ProviderConsumeResetCreditOutcome,
   AcpRegistryListSessionsResult,
   AcpRegistryListProvidersResult,
@@ -75,6 +79,20 @@ export interface ProviderInstance {
   ) => Effect.Effect<ProviderConsumeResetCreditOutcome, ProviderDriverError>;
   readonly orchestrationAdapter: ProviderAdapter.ProviderAdapter["Service"];
   readonly textGeneration: ProviderTextGeneration;
+  /** Shared Codex home, including any explicit CODEX_HOME or provider configuration. */
+  readonly skillHomePath?: string;
+  /** Suggest project memory changes without write access to the library. */
+  readonly reviewBrain?: (input: {
+    cwd: string;
+    modelSelection: ModelSelection;
+    prompt: string;
+  }) => Effect.Effect<BrainSuggestions, TextGenerationError>;
+  /** Run a separate read-only skill author. The client reviews its output before saving. */
+  readonly draftSkill?: (input: {
+    cwd: string;
+    modelSelection: ModelSelection;
+    prompt: string;
+  }) => Effect.Effect<SkillDraft, TextGenerationError>;
   /** Its text generation can investigate a checkout read-only, which review guides need. */
   readonly investigatesCheckout?: boolean;
   readonly auth?: ProviderAuthController;

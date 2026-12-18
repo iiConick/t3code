@@ -1,5 +1,13 @@
 import { useGT } from "gt-react";
-import { HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import {
+  FolderTreeIcon,
+  HistoryIcon,
+  InboxIcon,
+  SearchIcon,
+  SquarePenIcon,
+  XIcon,
+} from "lucide-react";
+import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -53,6 +61,7 @@ export function SidebarThreadHeader({
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
   const history = useSearchQueryHistoryStore();
+  const projectChats = useClientSettings((settings) => settings.projectChatsEnabled);
   const resultsVisible = isSearching && searchResultCount > 0;
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
@@ -129,6 +138,14 @@ export function SidebarThreadHeader({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center">
+        {hasProjects ? (
+          <SidebarHeaderIconButton
+            label={projectChats ? gt`Show inbox` : gt`Show project chats`}
+            onClick={() => void updateClientSettings({ projectChatsEnabled: !projectChats })}
+          >
+            {projectChats ? <InboxIcon /> : <FolderTreeIcon />}
+          </SidebarHeaderIconButton>
+        ) : null}
         {hasProjects ? projectScope : null}
         <SidebarHeaderIconButton
           label={gt`New thread`}

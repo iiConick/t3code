@@ -4,7 +4,7 @@ import {
 } from "@t3tools/client-runtime/state/projects";
 import type { AgentSessionProjectCandidate, EnvironmentId, ProjectId } from "@t3tools/contracts";
 
-const RECENT_PROJECT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+export const RECENT_PROJECT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const DEFAULT_SELECTION_MIN_THREADS = 3;
 
 /** Treat candidates missing git as repositories for servers predating git scans. */

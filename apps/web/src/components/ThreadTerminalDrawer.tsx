@@ -54,6 +54,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Button } from "~/components/ui/button";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
+import { useCaptureContext } from "./chat/ProjectBrain";
 import { readTextFromClipboard, writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
 import { type TerminalContextSelection } from "~/lib/terminalContext";
@@ -433,6 +434,7 @@ export function terminalSelectionLineRange(
 
 export type TerminalContextMenuAction =
   | "add-to-chat"
+  | "add-to-context"
   | "copy"
   | "paste"
   | "select-all"
@@ -459,11 +461,15 @@ function terminalContextMenuItems(
   options: {
     hasSelection: boolean;
     canAddToChat?: boolean;
+    canCapture?: boolean;
     readOnly?: boolean;
   },
 ): ContextMenuItem<TerminalContextMenuAction>[] {
   const { hasSelection, canAddToChat = true } = options;
   return [
+    ...(options.canCapture && hasSelection
+      ? [{ id: "add-to-context" as const, label: m(msg("Add to context")) }]
+      : []),
     ...terminalSelectionMenuItems(m, { canAddToChat }).map((item) => ({
       ...item,
       disabled: !hasSelection,
@@ -665,6 +671,8 @@ function TerminalSessionViewport({
     onAddTerminalContext?.(selection);
   });
   const canAddSelectionToChat = useEffectEvent(() => onAddTerminalContext !== undefined);
+  const capture = useCaptureContext();
+  const readCapture = useEffectEvent(() => capture);
   const readTerminalLabel = useEffectEvent(() => terminalLabel);
   const terminalFontFamily = useClientSettings((settings) =>
     resolveTerminalFontPreference({
@@ -996,6 +1004,7 @@ function TerminalSessionViewport({
             terminalContextMenuItems(readMessages(), {
               hasSelection: selectionAction !== null,
               canAddToChat: canAddSelectionToChat(),
+              canCapture: readCapture() !== null,
               readOnly: !hasTerminalWriteAccess(),
             }),
             { x: event.clientX, y: event.clientY },
@@ -1014,6 +1023,10 @@ function TerminalSessionViewport({
           return;
         }
         switch (clicked) {
+          case "add-to-context":
+            if (selectionAction)
+              readCapture()?.(selectionAction.clipboardText, readTerminalLabel());
+            return;
           case "add-to-chat":
             if (selectionAction && canAddSelectionToChat()) {
               addSelectionToChat(selectionAction.clipboardText);

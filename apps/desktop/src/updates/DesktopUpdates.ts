@@ -1,3 +1,4 @@
+import { communityRelease } from "@t3tools/shared/communityBuild";
 import {
   DESKTOP_UPDATE_RESTART_MARKER_FILE,
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
@@ -373,6 +374,7 @@ function getAutoUpdateDisabledReason(args: {
   if (args.policy.mode === "off") {
     return args.policy.message ?? "Updates are turned off on this machine.";
   }
+  if (communityRelease) return "Download new versions from github.com/iiConick/t3code/releases.";
   if (!args.hasUpdateFeedConfig) {
     return "Automatic updates are not available because no update feed is configured.";
   }

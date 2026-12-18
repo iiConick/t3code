@@ -1,0 +1,12 @@
+*
+!api
+!api/gallery.js
+!collection.mjs
+!public
+!public/*
+!registry.mjs
+!handler.mjs
+!storage.mjs
+!package.json
+!package-lock.json
+!vercel.json

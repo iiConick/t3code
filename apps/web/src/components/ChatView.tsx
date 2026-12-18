@@ -43,7 +43,12 @@ import { type TerminalLaunchContext, useChatTerminalActions } from "./chat/useCh
 import { useComposerSend } from "./chat/useComposerSend";
 import { useComposerResume } from "./chat/useComposerResume";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
-import { closeThreadFindIn, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
+import {
+  closeThreadFindIn,
+  openThreadFind,
+  openThreadFindOnQuery,
+  useThreadFindOpen,
+} from "./chat/threadFindStore";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
 import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import {
@@ -374,6 +379,9 @@ import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
+import { ProjectBrainProvider, useProjectBrain } from "./chat/ProjectBrain";
+import { librarianModel } from "./chat/projectBrain.logic";
+import { SkillStudioProvider } from "./chat/SkillStudio";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -3583,7 +3591,20 @@ export default function ChatView(props: ChatViewProps) {
     scrollToEnd,
     setThreadError,
   });
+  const brain = useProjectBrain({
+    project:
+      !embedded && !backgroundThread && activeProject && !activeProjectIsScratch
+        ? activeProjectRef
+        : null,
+    routeKey: routeThreadKey,
+    threadId: isServerThread ? activeThreadId : null,
+    finished:
+      activeLatestRun?.status === "completed" && latestRunSettled ? activeLatestRun.runId : null,
+    newChat:
+      isLocalDraftThread || (isServerThread && !threadDetailLoading && activeMessageCount === 0),
+  });
   const { onSend, captureDetachedSend } = useComposerSend({
+    pinnedContext: brain.pins,
     environmentId,
     workspaceMissing: missingWorkspace !== null,
     routeThreadKey,
@@ -4915,7 +4936,55 @@ export default function ChatView(props: ChatViewProps) {
       checkpoints={serverProjection?.checkpoints}
       checkpointScopes={serverProjection?.checkpointScopes}
     >
-      {content}
+      <SkillStudioProvider
+        thread={isServerThread && !embedded && !backgroundThread ? activeThreadRef : null}
+        project={activeProject?.title ?? activeThread.title}
+        model={
+          providerInstanceEntries.some(
+            (entry) =>
+              entry.instanceId === activeThreadModelInstanceId &&
+              entry.driverKind === "codex" &&
+              entry.enabled,
+          )
+            ? activeThread.modelSelection.model
+            : null
+        }
+        insert={(text) => {
+          if (!composerRef.current?.insertTextAtEnd(text, { ensureLeadingBoundary: true }))
+            return false;
+          scheduleComposerFocusStable();
+          return true;
+        }}
+      >
+        <ProjectBrainProvider
+          brain={brain}
+          openSource={(clip) => {
+            if (!clip.source) return;
+            const ref = scopeThreadRef(environmentId, clip.source);
+            if (ref.threadId !== activeThread.id)
+              void navigate({
+                to: "/$environmentId/$threadId",
+                params: buildThreadRouteParams(ref),
+              });
+            const query = clip.text.trim().split(/\r?\n/)[0]?.slice(0, 80);
+            if (query && clip.messageId)
+              openThreadFindOnQuery(scopedThreadKey(ref), {
+                query,
+                start: { entryId: clip.messageId, occurrence: 0 },
+              });
+          }}
+          projectName={activeProject?.title ?? activeThread.title}
+          model={librarianModel(providerInstanceEntries, activeThread.modelSelection)}
+          insert={(text) => {
+            if (!composerRef.current?.insertTextAtEnd(text, { ensureLeadingBoundary: true }))
+              return false;
+            scheduleComposerFocusStable();
+            return true;
+          }}
+        >
+          {content}
+        </ProjectBrainProvider>
+      </SkillStudioProvider>
     </FileMetadataThreadProvider>
   );
 }

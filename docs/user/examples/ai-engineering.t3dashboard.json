@@ -1,0 +1,51 @@
+{
+  "format": "t3-dashboard",
+  "version": 1,
+  "name": "AI engineering",
+  "theme": "engineering",
+  "cards": [
+    {
+      "widget": "recent",
+      "wide": true
+    },
+    {
+      "widget": "tools",
+      "wide": false
+    },
+    {
+      "addon": {
+        "kind": "skill",
+        "name": "Workflow review",
+        "description": "Find out where a second agent would help and how to measure the difference.",
+        "content": "Review the workflow I describe. If the task, input or success condition is missing, ask one focused question before proposing a design.\n\n1. Map the current steps, who owns each one, what evidence is available and where rework occurs.\n2. Propose a simple single-agent baseline. Then identify any independent work that a second agent could do with minimal handoff cost. Explain when the single-agent version should win.\n3. Give each proposed role its inputs, deliverable, permission boundary and stopping rule. List decisions that still need human approval.\n4. Design a small comparison using the same representative tasks. Include one ambiguous request and one failure case. Measure correctness, wall-clock time, model cost and minutes of human correction. Provide a blank results table and a decision rule.\n\nKeep measured results separate from estimates. Return the plan only. Wait for explicit approval before launching agents, changing files or contacting external services."
+      },
+      "wide": false
+    },
+    {
+      "addon": {
+        "kind": "checklist",
+        "name": "Model release checks",
+        "description": "Record the evidence behind a decision to ship.",
+        "content": "Define the user outcome and failure cost\nFreeze an unseen evaluation set\nCompare against the current baseline\nInspect errors by input type\nMeasure latency and cost per task\nVerify the fallback and rollback paths"
+      },
+      "wide": false
+    },
+    {
+      "addon": {
+        "kind": "skill",
+        "name": "Retrieval diagnosis",
+        "description": "Separate search failures from generation errors on a small set of examples.",
+        "content": "Ask for a small, redacted set of questions, expected answers, retrieved passages with ranks and model responses. Use only the supplied data.\n\nFor each example, show whether the needed evidence is present, where it ranks, and whether the response is supported. Separate missing evidence, ranking failures, unsupported claims, missed abstentions and genuinely ambiguous cases. Cite the exact example and passage identifier for each diagnosis.\n\nPropose the cheapest experiment that isolates the most common source of error, including what to hold constant, a baseline and the metric that would change your recommendation. State the sample size and what the examples cannot establish. Do not fetch external data or alter indexes."
+      },
+      "wide": false
+    },
+    {
+      "widget": "scratch",
+      "wide": true
+    },
+    {
+      "widget": "attention",
+      "wide": false
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import {
   AuthEnvironmentMaintainScope,
   AuthDiagnosticsReadScope,
   AuthFilesystemReadScope,
+  AuthFilesystemWriteScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthAccessWriteScope,
@@ -174,6 +175,150 @@ describe("RPC scope middleware", () => {
     }),
   );
 });
+
+it.effect("allows readers to browse add-ons while reserving sharing for writers", () =>
+  Effect.gen(function* () {
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof WS_METHODS.addonGallery> =>
+          tag !== WS_METHODS.addonGallery,
+      ),
+    );
+    const handlers = group.toLayerHandler(WS_METHODS.addonGallery, () =>
+      Effect.succeed({ entries: [] }),
+    );
+    const client = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(
+        Layer.merge(
+          handlers,
+          RpcAuthorization.layer([
+            AuthOrchestrationReadScope,
+            AuthOrchestrationOperateScope,
+            AuthFilesystemReadScope,
+          ]),
+        ),
+      ),
+    );
+    expect(yield* client[WS_METHODS.addonGallery]({ action: "list" })).toEqual({ entries: [] });
+    expect(
+      yield* client[WS_METHODS.addonGallery]({ action: "unlist", id: "item" }).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthFilesystemWriteScope });
+    expect(
+      yield* client[WS_METHODS.addonGallery]({
+        action: "publish",
+        addon: { kind: "skill", name: "Review", content: "Read", description: "Prepare review" },
+      }).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthFilesystemWriteScope });
+  }),
+);
+
+it.effect("separates reading memory, saving context and launching the librarian", () =>
+  Effect.gen(function* () {
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof WS_METHODS.projectBrain> =>
+          tag !== WS_METHODS.projectBrain,
+      ),
+    );
+    const handlers = group.toLayerHandler(WS_METHODS.projectBrain, () =>
+      Effect.succeed({ action: "status" as const, status: { itemCount: 0, pinned: [], stale: 0 } }),
+    );
+    const client = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(
+        Layer.merge(
+          handlers,
+          RpcAuthorization.layer([
+            AuthOrchestrationReadScope,
+            AuthOrchestrationOperateScope,
+            AuthFilesystemReadScope,
+          ]),
+        ),
+      ),
+    );
+    const projectId = ProjectId.make("brain");
+    expect(yield* client[WS_METHODS.projectBrain]({ action: "load", projectId })).toMatchObject({
+      action: "status",
+    });
+    expect(
+      yield* client[WS_METHODS.projectBrain]({
+        action: "connect",
+        projectId,
+        version: "",
+        connection: { kind: "local", folder: "" },
+        copy: false,
+      }).pipe(Effect.flip),
+    ).toMatchObject({
+      requiredPermission: AuthFilesystemWriteScope,
+    });
+    expect(
+      yield* client[WS_METHODS.projectBrain]({
+        action: "review",
+        projectId,
+        version: "",
+        threadId: null,
+        notes: [],
+        useChat: false,
+        useTray: false,
+        guidance: "",
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "test" },
+      }).pipe(Effect.flip),
+    ).toMatchObject({
+      requiredPermission: AuthProvidersManageScope,
+    });
+  }),
+);
+
+it.effect(
+  "authorizes skill reads separately and prevents a save without filesystem write permission",
+  () =>
+    Effect.gen(function* () {
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof WS_METHODS.skillStudio> =>
+            tag !== WS_METHODS.skillStudio,
+        ),
+      );
+      const calls: string[] = [];
+      const handlers = group.toLayerHandler(WS_METHODS.skillStudio, (input) =>
+        Effect.sync(() => {
+          calls.push(input.action);
+          return { action: "list" as const, items: [] };
+        }),
+      );
+      const client = yield* RpcTest.makeClient(group).pipe(
+        Effect.provide(
+          Layer.merge(
+            handlers,
+            RpcAuthorization.layer([
+              AuthOrchestrationReadScope,
+              AuthOrchestrationOperateScope,
+              AuthFilesystemReadScope,
+              AuthProvidersManageScope,
+            ]),
+          ),
+        ),
+      );
+      const threadId = ThreadId.make("skill-test");
+      expect(yield* client[WS_METHODS.skillStudio]({ action: "list", threadId })).toMatchObject({
+        action: "list",
+      });
+      expect(
+        yield* client[WS_METHODS.skillStudio]({
+          action: "save",
+          threadId,
+          name: "demo",
+          scope: "personal",
+          revision: null,
+          description: "For review",
+          instructions: "Check claims",
+        }).pipe(Effect.flip),
+      ).toMatchObject({
+        _tag: "EnvironmentAuthorizationError",
+        requiredPermission: AuthFilesystemWriteScope,
+      });
+      expect(calls).toEqual(["list"]);
+    }),
+);
 
 it.effect("allows issue reads but requires a source-control grant before commenting", () =>
   Effect.gen(function* () {

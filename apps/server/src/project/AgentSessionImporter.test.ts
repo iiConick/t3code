@@ -387,7 +387,8 @@ const makeImporter = Effect.fn(function* (
           Layer.succeed(
             AgentSessionScanner.AgentSessionScanner,
             AgentSessionScanner.AgentSessionScanner.of({
-              scan: Effect.die("unused in AgentSessionImporter tests"),
+              scan: Effect.succeed({ candidates: [], scannedAt: timestamp }),
+              scanForImport: Effect.succeed({ candidates: [], scannedAt: timestamp, excluded: [] }),
               recentThreads: () => Stream.fromIterable(candidates),
             }),
           ),
@@ -578,9 +579,14 @@ it.effect("counts only new threads when re-importing cached and recovered transc
       { _tag: "Duplicate", source: duplicate },
       fresh,
       { _tag: "Skipped" },
+      { _tag: "Skipped", deferredKey: "older" },
     ]);
 
-    expect(yield* repeated.run).toEqual({ importedCount: 1, skippedCount: 1 });
+    expect(yield* repeated.run).toEqual({
+      importedCount: 1,
+      skippedCount: 2,
+      deferredConversationKeys: ["older"],
+    });
     expect(yield* events.read({ threadId: importId(recovered) }).pipe(Stream.runCollect)).toEqual(
       before,
     );

@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Browse and share free skills and checklists for iiConick’s unofficial T3 Code fork."
+    />
+    <title>Add-on gallery · iiConick Community</title>
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/gallery.css" />
+    <script type="module" src="/gallery.js"></script>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+      <defs>
+        <symbol id="i-layers" viewBox="0 0 24 24">
+          <path d="m12 2 10 5-10 5L2 7l10-5Zm10 10-10 5-10-5m20 5-10 5-10-5" />
+        </symbol>
+        <symbol id="i-help" viewBox="0 0 24 24">
+          <path d="M2 4q5-2 10 1.5Q17 2 22 4v16q-5-2-10 1.5Q7 18 2 20V4m10 1.5v16" />
+        </symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24">
+          <circle cx="10.5" cy="10.5" r="7.5" />
+          <path d="m16 16 5 5" />
+        </symbol>
+        <symbol id="i-bookmark" viewBox="0 0 24 24">
+          <path d="M5 21V5q0-2 2-2h10q2 0 2 2v16l-7-5Z" />
+        </symbol>
+        <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12" /></symbol>
+        <symbol id="i-wand" viewBox="0 0 24 24">
+          <path
+            d="m3 18 11-11a2.2 2.2 0 0 1 3 3L6 21a2.2 2.2 0 0 1-3-3Zm9-9 3 3m0-10v2m5 4h2M8 3l2 2m8 8 2 2m0-12-1 1"
+          />
+        </symbol>
+        <symbol id="i-bug" viewBox="0 0 24 24">
+          <path
+            d="M5 14a7 7 0 1 1 14 0c0 5-3 7-7 7s-7-2-7-7Zm2-5a5 5 0 0 1 10 0M8 2l2 2m6-2-2 2M2 7l4 4m16-4-4 4M2 14h3m14 0h3M3 21l3-3m15 3-3-3M6 11h12"
+          />
+        </symbol>
+        <symbol id="i-note" viewBox="0 0 24 24">
+          <path d="M14 2H6q-2 0-2 2v16q0 2 2 2h12q2 0 2-2V8l-6-6Zm0 0v6h6M8 11h8m-8 3h8m-8 3h5" />
+        </symbol>
+        <symbol id="i-code" viewBox="0 0 24 24">
+          <path d="m6 7-5 5 5 5M18 7l5 5-5 5M15 3 9 21" />
+        </symbol>
+        <symbol id="i-rocket" viewBox="0 0 24 24">
+          <path
+            d="M7 14C9 7 14 2 22 2c0 8-5 13-12 15l-3-3Zm2-5C5 8 4 9 2 13l5 .5M15 16c1 4 0 5-4 6l-.5-5M6 17q-3 0-4 5 5-1 5-4"
+          />
+          <circle cx="16" cy="8" r="1.75" />
+        </symbol>
+        <symbol id="i-list" viewBox="0 0 24 24">
+          <path d="m3 6 2 2 4-5m2 3h10M3 13l2 2 4-5m2 3h10M3 20l2 2 4-5m2 3h10" />
+        </symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24">
+          <rect x="8" y="8" width="13" height="13" rx="3" />
+          <path d="M15 5q0-3-3-3H5Q2 2 2 5v8q0 2 3 2" />
+        </symbol>
+        <symbol id="i-download" viewBox="0 0 24 24">
+          <path d="M12 3v12m-5-5 5 5 5-5M3 16v3q0 2 2 2h14q2 0 2-2v-3" />
+        </symbol>
+        <symbol id="i-github" viewBox="0 0 24 24">
+          <path
+            d="M8 22v-4q-5 1-5-5a7 7 0 0 1 1.6-5A5 5 0 0 1 5 3l4 2a16 16 0 0 1 6 0l4-2q1 2 .4 5a7 7 0 0 1 1.6 5q0 6-5 5v4M8 21H5q-2 0-3-3"
+          />
+        </symbol>
+      </defs>
+    </svg>
+    <header>
+      <a class="brand" href="/"
+        ><img src="/mark.svg" width="33" height="32" alt="" /><span
+          >iiConick<span class="brand-detail"> Community</span></span
+        ></a
+      >
+      <button class="help" id="how">
+        <svg class="icon" aria-hidden="true"><use href="#i-help" /></svg>How to install
+      </button>
+      <button class="primary" id="share">
+        <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>Share add-on
+      </button>
+    </header>
+    <main>
+      <section class="intro" aria-labelledby="title">
+        <div>
+          <h1 id="title">Add-on gallery</h1>
+          <p>Free skills and checklists for an unofficial T3 Code fork.</p>
+        </div>
+        <svg class="art" viewBox="0 0 475 170" aria-hidden="true" fill="none">
+          <defs>
+            <pattern id="grid" width="72" height="36" patternUnits="userSpaceOnUse">
+              <path d="M0 0 72 36M0 36 72 0" stroke="#8eb3fc" stroke-width=".65" />
+            </pattern>
+            <radialGradient id="fade">
+              <stop stop-color="white" />
+              <stop offset=".8" stop-color="white" stop-opacity=".5" />
+              <stop offset="1" stop-color="white" stop-opacity="0" />
+            </radialGradient>
+            <mask id="soft"><ellipse cx="259" cy="86" rx="234" ry="85" fill="url(#fade)" /></mask>
+            <linearGradient id="bright" x1="0" x2=".54" y1="0" y2="1">
+              <stop stop-color="#91abff" />
+              <stop offset="1" stop-color="#1c32ff" />
+            </linearGradient>
+            <linearGradient id="middle" x1="0" x2="1">
+              <stop stop-color="#bad0ff" />
+              <stop offset="1" stop-color="#5888ff" />
+            </linearGradient>
+            <linearGradient id="bottom">
+              <stop stop-color="#e3efff" />
+              <stop offset="1" stop-color="#b6d0ff" />
+            </linearGradient>
+            <filter id="drop" x="-30%" y="-50%" width="160%" height="240%">
+              <feGaussianBlur stdDeviation="6" />
+            </filter>
+            <path
+              id="tile"
+              d="M-63-4-8-33Q0-37 8-33L63-4Q71 0 63 5L8 34Q0 38-8 34L-63 5Q-71 0-63-4Z"
+            />
+          </defs>
+          <path d="M0 0H475V170H0Z" mask="url(#soft)" fill="url(#grid)" />
+          <g transform="translate(270 121)">
+            <use
+              href="#tile"
+              fill="#4c86fc"
+              transform="translate(0,10) scale(.9)"
+              filter="url(#drop)"
+              opacity=".34"
+            />
+            <use href="#tile" fill="#6598fa" y="4" stroke="#4779e9" />
+            <use href="#tile" fill="url(#bottom)" stroke="#5a96fa" />
+          </g>
+          <g transform="translate(270 85)">
+            <use href="#tile" fill="#215cf6" y="5" stroke="#1e54ed" />
+            <use href="#tile" fill="url(#middle)" stroke="#3983f7" />
+          </g>
+          <g transform="translate(270 48)">
+            <use href="#tile" fill="#0819eb" y="6" stroke="#011aba" />
+            <use href="#tile" fill="url(#bright)" stroke="#153bf2" />
+            <path d="M-15-2H15M0-15V11" stroke="white" stroke-width="5" stroke-linecap="round" />
+          </g>
+        </svg>
+      </section>
+      <div class="toolbar">
+        <label class="search"
+          ><svg class="icon" aria-hidden="true"><use href="#i-search" /></svg
+          ><input
+            type="search"
+            id="search"
+            placeholder="Search add-ons or creators"
+            autocomplete="off"
+            maxlength="180"
+            aria-label="Search add-ons or creators"
+        /></label>
+        <div class="filters" role="group" aria-label="Filter add-ons">
+          <button aria-pressed="true" data-type="all">All</button>
+          <button aria-pressed="false" data-type="skill">Skills</button>
+          <button aria-pressed="false" data-type="checklist">Checklists</button>
+          <button aria-pressed="false" data-type="mine">Mine</button>
+        </div>
+      </div>
+      <noscript
+        >Enable JavaScript to view the gallery, or
+        <a href="https://github.com/iiConick/t3-community-gallery">browse GitHub listings</a
+        >.</noscript
+      >
+      <p id="status" role="status">Loading add-ons…</p>
+      <button class="outline" id="retry" hidden>Retry</button>
+      <section class="cards" id="cards" aria-label="Community add-ons"></section>
+      <button class="outline centered" id="more" hidden>Load more</button>
+    </main>
+    <footer>
+      <span>Independent project by iiConick. Unaffiliated with T3 Tools, Inc.</span
+      ><a
+        href="https://github.com/iiConick/t3-community-gallery"
+        rel="noopener noreferrer"
+        target="_blank"
+        ><svg class="icon" aria-hidden="true"><use href="#i-github" /></svg>GitHub</a
+      >
+    </footer>
+
+    <dialog id="sheet" aria-labelledby="sheet-title">
+      <div class="sheet-header">
+        <h2 id="sheet-title"></h2>
+        <button aria-label="Close" id="close">
+          <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <div class="body">
+        <section id="install" hidden>
+          <ol class="guide">
+            <li>
+              <strong>Choose a skill or checklist.</strong> Open its review and read the entire
+              text. Treat public add-ons as untrusted.
+            </li>
+            <li>
+              <strong>Choose Copy link.</strong> In T3, open <b>Dashboard → Community</b>. Paste the
+              link in the search box and choose <b>Open listing</b>.
+            </li>
+            <li>
+              <strong>Select Add to dashboard.</strong> You’ll keep a local copy. A skill opens an
+              unsent chat draft when you choose to use it.
+            </li>
+          </ol>
+          <div class="hint">
+            <strong>Prefer a file?</strong> Choose <b>Download add-on</b> on any listing or get the
+            starter dashboard below. In T3, open <b>Dashboard → Add-ons → Import</b> and select your
+            download. Review the text and choose which cards to keep.
+          </div>
+          <div class="points">
+            <button class="outline" id="help-done">Back to gallery</button>
+            <a
+              class="primary"
+              href="/api/gallery?starter=1"
+              download="community-starters.t3dashboard.json"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>Download starter
+              dashboard
+            </a>
+          </div>
+        </section>
+        <form id="editor" hidden>
+          <div class="points">
+            <button class="outline" type="button" id="pick">Import .t3addon.json</button
+            ><input id="file" type="file" accept=".json,application/json" hidden />
+            <select id="kind" aria-label="Type">
+              <option value="skill">Skill</option>
+              <option value="checklist">Checklist</option>
+            </select>
+          </div>
+          <label>Name<input id="name" maxlength="64" required /></label>
+          <label
+            >Description<textarea id="description" rows="2" maxlength="1024" required></textarea>
+          </label>
+          <label
+            ><span id="text-label">Instructions</span
+            ><textarea id="content" rows="7" maxlength="48000" required></textarea>
+          </label>
+          <p class="hint">
+            Only share text you have permission to publish. Remove private details, local paths and
+            credentials. Checklists allow up to 32 steps of 240 characters each.
+          </p>
+          <button class="primary" type="submit">
+            Review listing <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+          </button>
+        </form>
+        <section id="preview" hidden>
+          <p id="byline" class="byline"></p>
+          <p id="about" dir="auto"></p>
+          <div id="instructions" dir="auto"></div>
+          <div id="receipt" role="status" hidden></div>
+          <div id="approval" hidden>
+            <p class="hint">
+              Anyone can read, copy and adapt this text. A creator ID is generated in this browser.
+              Keep your site data to unlist later. Clearing it or changing devices loses that
+              access.
+            </p>
+            <label class="check"
+              ><input id="consent" type="checkbox" />I have permission to share this publicly and
+              have removed sensitive information.</label
+            >
+            <div class="points">
+              <button class="outline" id="edit">Edit</button
+              ><button class="primary" id="publish" disabled>Publish to gallery</button>
+            </div>
+          </div>
+          <div id="read" hidden>
+            <p class="hint">
+              Review all instructions before use. Paste the link into
+              <b>Dashboard → Community</b> or download and import the file in T3. Nothing runs
+              automatically.
+            </p>
+            <div class="points">
+              <button class="outline" id="copy">
+                <svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg>Copy link
+              </button>
+              <button class="primary" id="download">
+                <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>Download add-on
+              </button>
+            </div>
+            <input aria-label="Listing link" id="manual" readonly hidden />
+            <div class="points">
+              <button id="creator-action" class="minor"></button
+              ><button id="confirm-action" class="outline" hidden></button>
+            </div>
+          </div>
+        </section>
+        <p id="feedback" role="alert" hidden></p>
+        <button class="outline" id="latest" hidden>Review latest version</button>
+      </div>
+    </dialog>
+  </body>
+</html>

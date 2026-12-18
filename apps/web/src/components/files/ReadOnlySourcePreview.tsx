@@ -17,6 +17,7 @@ import {
   resolveMountedLineSelectionPlacement,
   resolveVisibleSelectionPlacement,
 } from "./FileSelectionToolbar";
+import { useCaptureContext } from "../chat/ProjectBrain";
 import { SourceSelection } from "./sourceSelection";
 
 export interface ReadOnlySourceQuoteSelection {
@@ -69,6 +70,7 @@ export default function ReadOnlySourcePreview(props: {
   const defaultWordWrap = useClientSettings((settings) => settings.wordWrap);
   const wordWrap = props.wordWrap ?? defaultWordWrap;
   const { text, onPostRender, onQuoteSelection } = props;
+  const capture = useCaptureContext();
   const wrapper = useRef<HTMLDivElement>(null);
   const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(null);
   const [selection] = useState(() => new SourceSelection());
@@ -226,16 +228,36 @@ export default function ReadOnlySourcePreview(props: {
           }}
         />
       </div>
-      {onQuoteSelection ? (
+      {onQuoteSelection || capture ? (
         <FileSelectionToolbar
           container={scrollContainer}
           resetKey={`${props.name}:${resolvedTheme}:${sourceRevision.version}`}
           resolveSelection={resolveQuoteSelection}
-          onQuote={(range) => {
-            onQuoteSelection({ ...range, contents: text });
-            selection.clear();
-            scrollContainer?.ownerDocument.defaultView?.getSelection()?.removeAllRanges();
-          }}
+          onQuote={
+            onQuoteSelection
+              ? (range) => {
+                  onQuoteSelection({ ...range, contents: text });
+                  selection.clear();
+                  scrollContainer?.ownerDocument.defaultView?.getSelection()?.removeAllRanges();
+                }
+              : undefined
+          }
+          onCapture={
+            capture
+              ? ({ startLine, endLine }) => {
+                  const root = scrollContainer?.querySelector("diffs-container")?.shadowRoot;
+                  const native = scrollContainer?.ownerDocument.defaultView?.getSelection();
+                  const selected = (root && selection.copy(root, text)) ?? native?.toString();
+                  if (selected)
+                    capture(
+                      selected,
+                      props.name + " · L" + startLine + (endLine > startLine ? "–" + endLine : ""),
+                    );
+                  selection.clear();
+                  native?.removeAllRanges();
+                }
+              : undefined
+          }
         />
       ) : null}
     </div>

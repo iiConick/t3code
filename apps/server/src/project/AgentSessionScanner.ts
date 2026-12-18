@@ -12,6 +12,8 @@ import {
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
   trimAsciiWhitespace,
+  type AgentSessionChoice,
+  type AgentSessionExclusion,
   type AgentSessionProjectCandidate,
   type AgentSessionProjectGit,
   type AgentSessionScanResult,
@@ -19,6 +21,8 @@ import {
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Digest from "effect/crypto/Digest";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
 import * as NodeStream from "@effect/platform-node/NodeStream";
 import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
@@ -251,15 +255,17 @@ export type AgentSessionRecentThread =
     }
   | { readonly _tag: "AlreadyImported"; readonly source: AgentSessionImportSource }
   | { readonly _tag: "Duplicate"; readonly source: AgentSessionImportSource }
-  | { readonly _tag: "Skipped" };
+  | { readonly _tag: "Skipped"; readonly deferredKey?: string };
 
 export class AgentSessionScanner extends Context.Service<
   AgentSessionScanner,
   {
     readonly scan: Effect.Effect<AgentSessionScanResult, AgentSessionScanError>;
+    readonly scanForImport: Effect.Effect<AgentSessionScanResult, AgentSessionScanError>;
     readonly recentThreads: (
       workspaceRoot: string,
       completedSources?: ReadonlyArray<AgentSessionImportSource>,
+      conversationKeys?: ReadonlyArray<string>,
     ) => Stream.Stream<AgentSessionRecentThread, AgentSessionScanError>;
   }
 >()("t3/project/AgentSessionScanner") {}
@@ -272,6 +278,7 @@ interface RawCandidate {
   readonly providerInstanceId: ProviderInstanceId;
   readonly homePath: string;
   readonly threadCount: number;
+  readonly registeredName?: string;
   readonly lastActiveAtMs: number | null;
   readonly transcripts: ReadonlyArray<{
     readonly filePath: string;
@@ -1044,6 +1051,11 @@ function sameTranscriptIdentity(left: TranscriptIdentity, right: TranscriptIdent
 
 /** @public */
 export const make = Effect.gen(function* () {
+  const crypto = yield* Digest.Digest;
+  const encoder = new TextEncoder();
+  // A client can only select an entry from a server scan, never supply a transcript path.
+  const conversationKey = (instance: ProviderInstanceId, filePath: string) =>
+    crypto.digestHex(Digest.sha256, encoder.encode(`${instance}\0${filePath}`));
   const fileSystem = yield* FileSystem.FileSystem;
   const processRunner = yield* ProcessRunner.ProcessRunner;
   // Concurrent client imports must not hold multiple selected-history budgets.
@@ -1091,8 +1103,14 @@ export const make = Effect.gen(function* () {
     normalizeForWorktreeMatch(candidatePath, foldWorktreeCase).startsWith(
       normalizeForWorktreeMatch(t3Dirs.baseDir, foldWorktreeCase),
     ) || isT3ManagedWorktree(candidatePath, t3Dirs.worktreesDir, foldWorktreeCase);
-  const isExcludedProjectPath = (candidatePath: string, t3Dirs = configuredT3Dirs) =>
-    isScratchPath(candidatePath) || isT3OwnedPath(candidatePath, t3Dirs);
+  const isProtectedRoot = (directory: string, dirs = configuredT3Dirs) =>
+    isT3OwnedPath(directory, dirs) ||
+    excludedProjectRoots.has(normalizeProjectPathForComparison(directory)) ||
+    excludedProjectAncestors.some(
+      (ancestor) =>
+        normalizeForWorktreeMatch(directory, isWindows) ===
+        normalizeForWorktreeMatch(ancestor, isWindows),
+    );
 
   const listDirectory = (directory: string, contents: "folders" | "files" | "pi" = "files") =>
     fileSystem.readDirectoryEntries(directory).pipe(
@@ -1152,18 +1170,36 @@ export const make = Effect.gen(function* () {
     return `path:${normalizeProjectPathForComparison(realPath)}`;
   });
 
-  /** Stats a directory that may be offered as a project, or none when it is missing or excluded. */
+  type Exclusions = Map<string, AgentSessionExclusion["reason"]>;
   const projectDirectoryStats = Effect.fn("AgentSessionScanner.projectDirectoryStats")(function* (
     directory: string,
+    registered: ReadonlySet<string>,
+    excluded?: Exclusions,
   ) {
-    if (isExcludedProjectPath(directory)) return Option.none<FileSystem.File.Info>();
+    const reject = (reason: AgentSessionExclusion["reason"]) => {
+      excluded?.set(directory, reason);
+      return Option.none<FileSystem.File.Info>();
+    };
+    if (isProtectedRoot(directory)) return reject("protected");
     const stats = yield* statOption(directory);
-    if (Option.isNone(stats) || stats.value.type !== "Directory") return Option.none();
-    const realPath = yield* fileSystem
-      .realPath(directory)
-      .pipe(Effect.orElseSucceed(() => directory));
-    // Symlinks can disguise excluded worktree paths; re-check their targets.
-    return isExcludedProjectPath(realPath, realT3Dirs) ? Option.none() : stats;
+    if (Option.isNone(stats) || stats.value.type !== "Directory") return reject("missing");
+    const realPath = yield* fileSystem.realPath(directory).pipe(Effect.option);
+    if (Option.isNone(realPath)) return reject("missing");
+    if (isProtectedRoot(realPath.value, realT3Dirs)) return reject("protected");
+    if (
+      (isScratchPath(directory) || isScratchPath(realPath.value)) &&
+      !registered.has(normalizeProjectPathForComparison(directory))
+    ) {
+      // An ordinary scratch folder needs evidence of a checkout. Accept Git worktrees as well.
+      const gitPath = path.join(directory, ".git");
+      const git = yield* statOption(gitPath);
+      if (Option.isNone(git)) return reject("scratch");
+      if (git.value.type === "File") {
+        const file = yield* readGitFiles([gitPath]);
+        if (!parseGitfileTarget(file.get(gitPath) ?? "")) return reject("scratch");
+      } else if (git.value.type !== "Directory") return reject("scratch");
+    }
+    return stats;
   });
 
   // Paths whose own read outlived the deadline, mapped to when they may be read
@@ -1302,12 +1338,16 @@ export const make = Effect.gen(function* () {
 
   /** Maps each directory to the project it counts toward: a linked worktree counts toward its main checkout. */
   const resolveDirectoryProjects = Effect.fn("AgentSessionScanner.resolveDirectoryProjects")(
-    function* (resolvedDirectories: ReadonlyArray<string>) {
+    function* (
+      resolvedDirectories: ReadonlyArray<string>,
+      registered: ReadonlySet<string>,
+      excluded?: Exclusions,
+    ) {
       // Stat every directory first so one batch reads all git identities.
       const directories = new Map<string, Option.Option<FileSystem.File.Info>>();
       for (const resolved of resolvedDirectories) {
         if (directories.has(resolved)) continue;
-        directories.set(resolved, yield* projectDirectoryStats(resolved));
+        directories.set(resolved, yield* projectDirectoryStats(resolved, registered, excluded));
       }
       const directoryGitIdentities = yield* readGitIdentities(
         Array.from(directories).flatMap(([directory, stats]) =>
@@ -1330,7 +1370,10 @@ export const make = Effect.gen(function* () {
         } else if (gitIdentity._tag === "Worktree") {
           const { mainCheckout } = gitIdentity;
           const mainStats =
-            mainCheckout === null ? Option.none() : yield* projectDirectoryStats(mainCheckout);
+            mainCheckout === null
+              ? Option.none()
+              : yield* projectDirectoryStats(mainCheckout, registered);
+          if (Option.isNone(mainStats)) excluded?.set(resolved, "worktree");
           projects.set(
             resolved,
             mainCheckout !== null && Option.isSome(mainStats)
@@ -1752,6 +1795,55 @@ export const make = Effect.gen(function* () {
     },
   );
 
+  // A project can have a primary folder even when none of its rollout rows has a project_id.
+  const registeredCodexFolders = Effect.fn("AgentSessionScanner.registeredCodexFolders")(function* (
+    homePath: string,
+    providerInstanceId: ProviderInstanceId,
+  ) {
+    const databasePath = path.join(homePath, CODEX_STATE_DATABASE);
+    return yield* Effect.try({
+      try: () => {
+        const db = new NodeSqlite.DatabaseSync(databasePath, { readOnly: true });
+        try {
+          db.exec("PRAGMA busy_timeout = 100");
+          const rows = db
+            .prepare(
+              `SELECT p.name, r.path FROM projects p JOIN project_roots r ON p.id=r.project_id
+             WHERE r.position=0 ORDER BY p.position LIMIT ?`,
+            )
+            .all(MAX_TRANSCRIPTS_PER_SOURCE);
+          return rows.flatMap(({ name, path: folder }): RawCandidate[] => {
+            if (typeof folder !== "string" || !path.isAbsolute(folder)) return [];
+            return [
+              {
+                source: "codex",
+                homePath,
+                providerInstanceId,
+                cwd: folder,
+                registeredName: typeof name === "string" ? name.trim() : "",
+                threadCount: 0,
+                lastActiveAtMs: null,
+                transcripts: [],
+              },
+            ];
+          });
+        } finally {
+          db.close();
+        }
+      },
+      catch: (cause) => new CodexStateReadError({ databasePath, cause }),
+    }).pipe(Effect.orElseSucceed((): RawCandidate[] => []));
+  });
+
+  const registeredDirectories = (candidates: ReadonlyArray<RawCandidate>) =>
+    new Set(
+      candidates.flatMap((candidate) =>
+        candidate.registeredName === undefined
+          ? []
+          : [normalizeProjectPathForComparison(path.resolve(candidate.cwd))],
+      ),
+    );
+
   const readCodexProjectRoots = Effect.fn("AgentSessionScanner.readCodexProjectRoots")(function* (
     homePath: string,
   ) {
@@ -2123,6 +2215,9 @@ export const make = Effect.gen(function* () {
         readonly operationsUsed: number;
       }> = [];
       for (const [index, home] of homes.entries()) {
+        if (source === "codex") {
+          raw.push(...(yield* registeredCodexFolders(home.homePath, home.providerInstanceId)));
+        }
         const operationBudget = shares[index] ?? 0;
         discovered.push(
           operationBudget === 0
@@ -2184,15 +2279,21 @@ export const make = Effect.gen(function* () {
 
   let cachedCandidates: Effect.Success<ReturnType<typeof collectCandidates>> | null = null;
 
-  const scan: AgentSessionScanner["Service"]["scan"] = Effect.gen(function* () {
+  const scanProjects = Effect.fn("AgentSessionScanner.scanProjects")(function* (
+    withDetails: boolean,
+  ) {
     cachedCandidates = yield* collectCandidates();
     const { candidates: raw, truncated } = cachedCandidates;
 
+    const exclusions: Exclusions = new Map();
+    const codexNames = new Map<string, ReadonlyMap<string, string>>();
     const merged = new Map<
       string,
       {
         path: string;
         sources: Array<AgentSessionSource>;
+        conversations: AgentSessionChoice[];
+        registeredName: string | undefined;
         threadCount: number;
         lastActiveAtMs: number | null;
         git: AgentSessionProjectGit | null;
@@ -2203,6 +2304,8 @@ export const make = Effect.gen(function* () {
         const expanded = expandHomePath(candidate.cwd, homeDir);
         return path.isAbsolute(expanded) ? [path.resolve(expanded)] : [];
       }),
+      registeredDirectories(raw),
+      exclusions,
     );
 
     for (const candidate of raw) {
@@ -2211,11 +2314,30 @@ export const make = Effect.gen(function* () {
       const project = directoryProjects.get(path.resolve(expanded));
       if (project === undefined || project === null) continue;
 
+      const conversations: AgentSessionChoice[] = [];
+      if (withDetails) {
+        if (candidate.source === "codex" && !codexNames.has(candidate.homePath)) {
+          codexNames.set(candidate.homePath, yield* readCodexThreadNames(candidate.homePath));
+        }
+        for (const transcript of candidate.transcripts) {
+          if (transcript.mtimeMs === null) continue;
+          const id = CODEX_ROLLOUT_ID_PATTERN.exec(transcript.filePath)?.[1];
+          const name = id ? codexNames.get(candidate.homePath)?.get(id)?.trim() : undefined;
+          conversations.push({
+            key: yield* conversationKey(candidate.providerInstanceId, transcript.filePath),
+            provider: candidate.source,
+            ...(name ? { title: name.slice(0, 160).trimEnd() } : {}),
+            lastActiveAt: DateTime.formatIso(DateTime.makeUnsafe(transcript.mtimeMs)),
+          });
+        }
+      }
       const existing = merged.get(project.key);
       if (!existing) {
         merged.set(project.key, {
           path: project.path,
           sources: [candidate.source],
+          registeredName: candidate.registeredName,
+          conversations,
           threadCount: candidate.threadCount,
           lastActiveAtMs: candidate.lastActiveAtMs,
           git: project.git,
@@ -2226,6 +2348,8 @@ export const make = Effect.gen(function* () {
       if (!existing.sources.includes(candidate.source)) {
         existing.sources.push(candidate.source);
       }
+      existing.conversations.push(...conversations);
+      existing.registeredName ??= candidate.registeredName;
       existing.threadCount += candidate.threadCount;
       existing.lastActiveAtMs =
         existing.lastActiveAtMs === null || candidate.lastActiveAtMs === null
@@ -2261,7 +2385,14 @@ export const make = Effect.gen(function* () {
       const candidatePath = importedProject?.workspaceRoot ?? entry.path;
       candidates.push({
         path: candidatePath,
-        title: path.basename(candidatePath) || candidatePath,
+        title: entry.registeredName || path.basename(candidatePath) || candidatePath,
+        ...(withDetails
+          ? {
+              conversations: entry.conversations.sort((a, b) =>
+                b.lastActiveAt.localeCompare(a.lastActiveAt),
+              ),
+            }
+          : {}),
         ...(importedProject === undefined ? {} : { projectId: importedProject.id }),
         sources: entry.sources,
         threadCount: entry.threadCount,
@@ -2284,6 +2415,9 @@ export const make = Effect.gen(function* () {
     return {
       candidates,
       scannedAt: DateTime.formatIso(yield* DateTime.now),
+      ...(withDetails
+        ? { excluded: Array.from(exclusions, ([path, reason]) => ({ path, reason })) }
+        : {}),
       ...(truncated ? { truncated: true } : {}),
     };
   });
@@ -2291,12 +2425,12 @@ export const make = Effect.gen(function* () {
   const prepareRecentThreads = Effect.fn("AgentSessionScanner.prepareRecentThreads")(function* (
     workspaceRoot: string,
     completedSources: ReadonlyArray<AgentSessionImportSource>,
+    conversationKeys?: ReadonlyArray<string>,
   ) {
+    const selected = conversationKeys === undefined ? null : new Set(conversationKeys);
+    if (selected?.size === 0) return Stream.empty;
     const root = path.resolve(expandHomePath(workspaceRoot, homeDir));
-    const realRoot = yield* fileSystem.realPath(root).pipe(Effect.orElseSucceed(() => root));
-    if (isExcludedProjectPath(root) || isExcludedProjectPath(realRoot, realT3Dirs)) {
-      return Stream.empty;
-    }
+    if (isProtectedRoot(root)) return Stream.empty;
     const rootIdentity = yield* directoryIdentity(root);
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
     const cutoffMs = nowMs - RECENT_THREAD_WINDOW_MS;
@@ -2325,13 +2459,17 @@ export const make = Effect.gen(function* () {
       const expanded = expandHomePath(candidate.cwd, homeDir);
       return path.isAbsolute(expanded) ? [path.resolve(expanded)] : [];
     });
-    const directoryProjects = yield* resolveDirectoryProjects(candidateDirectories);
+    const registered = registeredDirectories(candidates);
+    if (Option.isNone(yield* projectDirectoryStats(root, registered))) return Stream.empty;
+    const directoryProjects = yield* resolveDirectoryProjects(candidateDirectories, registered);
     const belongsToRoot = Effect.fn("AgentSessionScanner.belongsToRoot")(function* (
       resolved: string,
     ) {
+      if (directoryProjects.get(resolved) === null) return false;
       if ((yield* directoryIdentity(resolved)) === rootIdentity) return true;
       if (!directoryProjects.has(resolved)) {
-        const project = (yield* resolveDirectoryProjects([resolved])).get(resolved) ?? null;
+        const project =
+          (yield* resolveDirectoryProjects([resolved], registered)).get(resolved) ?? null;
         directoryProjects.set(resolved, project);
       }
       return directoryProjects.get(resolved)?.key === rootIdentity;
@@ -2387,7 +2525,11 @@ export const make = Effect.gen(function* () {
       for (const transcript of candidate.transcripts) {
         if (
           transcript.mtimeMs === null ||
-          transcript.mtimeMs < cutoffMs ||
+          (selected === null
+            ? transcript.mtimeMs < cutoffMs
+            : !selected.has(
+                yield* conversationKey(candidate.providerInstanceId, transcript.filePath),
+              )) ||
           transcript.mtimeMs > nowMs
         ) {
           continue;
@@ -2503,7 +2645,13 @@ export const make = Effect.gen(function* () {
             `${candidate.providerInstanceId}\0${transcript.filePath}`,
           );
           if (completed === undefined && (transcriptsRemaining === 0 || bytesRemaining === 0)) {
-            return Option.some<AgentSessionRecentThread>({ _tag: "Skipped" });
+            return Option.some<AgentSessionRecentThread>({
+              _tag: "Skipped",
+              deferredKey: yield* conversationKey(
+                candidate.providerInstanceId,
+                transcript.filePath,
+              ),
+            });
           }
           const stats = yield* statOption(transcript.filePath);
           if (Option.isNone(stats) || stats.value.type !== "File") {
@@ -2523,14 +2671,22 @@ export const make = Effect.gen(function* () {
               source: completedSource,
             });
           }
+          if (identity.size > MAX_IMPORTED_TRANSCRIPT_BYTES) {
+            return Option.some<AgentSessionRecentThread>({ _tag: "Skipped" });
+          }
           if (
             transcriptsRemaining === 0 ||
-            identity.size > MAX_IMPORTED_TRANSCRIPT_BYTES ||
             identity.size > bytesRemaining ||
             (isCompressedTranscript(transcript.filePath) &&
               decompressionBudget.bytesRemaining === 0)
           ) {
-            return Option.some<AgentSessionRecentThread>({ _tag: "Skipped" });
+            return Option.some<AgentSessionRecentThread>({
+              _tag: "Skipped",
+              deferredKey: yield* conversationKey(
+                candidate.providerInstanceId,
+                transcript.filePath,
+              ),
+            });
           }
           bytesRemaining -= identity.size;
           const snapshot = yield* readTranscript(
@@ -2632,11 +2788,17 @@ export const make = Effect.gen(function* () {
   const recentThreads: AgentSessionScanner["Service"]["recentThreads"] = (
     workspaceRoot,
     completedSources = [],
-  ) => Stream.unwrap(prepareRecentThreads(workspaceRoot, completedSources));
+    conversationKeys,
+  ) => Stream.unwrap(prepareRecentThreads(workspaceRoot, completedSources, conversationKeys));
 
-  return AgentSessionScanner.of({ scan, recentThreads });
+  return AgentSessionScanner.of({
+    scan: scanProjects(false),
+    scanForImport: scanProjects(true),
+    recentThreads,
+  });
 });
 
 export const layer = Layer.effect(AgentSessionScanner, make).pipe(
   Layer.provide(ProcessRunner.layer),
+  Layer.provide(NodeCrypto.layerDigest),
 );

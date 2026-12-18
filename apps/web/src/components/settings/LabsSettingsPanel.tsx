@@ -146,16 +146,16 @@ function BoringSidebarRow() {
     <SettingsRow
       {...searchableSetting("boring-sidebar")}
       devicePreference
-      description={gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.`}
+      description={gt`Show all chats in project folders, newest first. Pinned, snoozed, and settled chats keep their status.`}
       control={
         <Switch
-          checked={settings.boringSidebarEnabled}
-          onCheckedChange={(checked) => updateSettings({ boringSidebarEnabled: Boolean(checked) })}
-          aria-label={gt`Boring sidebar (group by project)`}
+          checked={settings.projectChatsEnabled}
+          onCheckedChange={(checked) => updateSettings({ projectChatsEnabled: Boolean(checked) })}
+          aria-label={gt`Project chats`}
         />
       }
     >
-      {settings.boringSidebarEnabled ? (
+      {settings.projectChatsEnabled ? (
         <div className="mt-2 mb-2 border-l-2 border-border/60 ps-3">
           <BoringSidebarMultilineRow />
         </div>

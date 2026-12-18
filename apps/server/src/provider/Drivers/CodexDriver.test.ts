@@ -929,6 +929,7 @@ it.layer(layerTest)("CodexDriver", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const codexHome = yield* fs.makeTempDirectoryScoped({ prefix: "t3-codex-helper-update-" });
+      const workspace = yield* fs.makeTempDirectoryScoped({ prefix: "codex-workspace-" });
       const skillHelpers: Array<{ closed: boolean }> = [];
       const spawner = ChildProcessSpawner.make((command) =>
         Effect.gen(function* () {
@@ -997,8 +998,13 @@ it.layer(layerTest)("CodexDriver", (it) => {
                     return respond(frame.id, { data: [] });
                   }
                   if (frame.method === "skills/list") {
-                    // Only the warm helper forces a reload; the provider check spawns its own.
-                    if (frame.params?.forceReload && !skillHelpers.includes(helper)) {
+                    // Background plugin discovery also refreshes skills. Only the warm helper
+                    // receives this workspace, so count exactly those reloads.
+                    if (
+                      frame.params?.forceReload &&
+                      frame.params.cwds?.includes(workspace) &&
+                      !skillHelpers.includes(helper)
+                    ) {
                       skillHelpers.push(helper);
                     }
                     return respond(frame.id, {
@@ -1037,12 +1043,12 @@ it.layer(layerTest)("CodexDriver", (it) => {
           }),
         );
 
-        yield* instance.snapshotForCwd!(codexHome);
+        yield* instance.snapshotForCwd!(workspace);
         expect(skillHelpers.map((helper) => helper.closed)).toEqual([false]);
         yield* instance.beforeUpdate ?? Effect.void;
         expect(skillHelpers.map((helper) => helper.closed)).toEqual([true]);
 
-        yield* instance.snapshotForCwd!(codexHome);
+        yield* instance.snapshotForCwd!(workspace);
         expect(skillHelpers.map((helper) => helper.closed)).toEqual([true, false]);
         yield* instance.invalidateCaches ?? Effect.void;
         expect(skillHelpers.map((helper) => helper.closed)).toEqual([true, true]);

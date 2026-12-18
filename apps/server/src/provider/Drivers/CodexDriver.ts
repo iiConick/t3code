@@ -566,6 +566,9 @@ export const CodexDriver: ProviderDriver<
       beforeUpdate: codexHelper.invalidateAll,
       orchestrationAdapter,
       textGeneration,
+      skillHomePath: homeLayout.sharedHomePath,
+      draftSkill: textGeneration.draftSkill,
+      reviewBrain: textGeneration.reviewBrain,
       investigatesCheckout: true,
     } satisfies ProviderInstance;
   }),

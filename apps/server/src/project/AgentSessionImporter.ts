@@ -214,14 +214,20 @@ const make = Effect.gen(function* () {
         ),
       );
     })).flat();
-    const outcomes = scanner.recentThreads(project.workspaceRoot, completedSources);
+    const outcomes = scanner.recentThreads(
+      project.workspaceRoot,
+      completedSources,
+      input.conversationKeys,
+    );
     const importedThreadIds = new Set<ThreadId>();
     let importedCount = 0;
     let skippedCount = 0;
+    const deferredConversationKeys: string[] = [];
 
     yield* Stream.runForEach(outcomes, (outcome) =>
       Effect.gen(function* () {
         if (outcome._tag === "Skipped") {
+          if (outcome.deferredKey !== undefined) deferredConversationKeys.push(outcome.deferredKey);
           skippedCount += 1;
           return;
         }
@@ -501,7 +507,11 @@ const make = Effect.gen(function* () {
       }),
     );
 
-    return { importedCount, skippedCount } satisfies AgentSessionImportResult;
+    return {
+      importedCount,
+      skippedCount,
+      ...(deferredConversationKeys.length > 0 ? { deferredConversationKeys } : {}),
+    } satisfies AgentSessionImportResult;
   });
 
   /**

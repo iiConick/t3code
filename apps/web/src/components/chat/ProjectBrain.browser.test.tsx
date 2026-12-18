@@ -1,0 +1,311 @@
+import { expect, it } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
+import { render } from "../../../test/render";
+import "~/index.css";
+import {
+  EnvironmentId,
+  ProjectId,
+  ThreadId,
+  ProviderInstanceId,
+  type BrainLibrary,
+  type ProjectBrainInput,
+  type ProjectBrainResult,
+} from "@t3tools/contracts";
+import BrainDialog from "./BrainDialog";
+import { useReplyReview } from "./useReplyReview";
+
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+const box = (name: string) => page.getByRole("textbox", { name, exact: true });
+const checkbox = (name: string) => page.getByRole("checkbox", { name, exact: true });
+const project = {
+  projectId: ProjectId.make("project"),
+  environmentId: EnvironmentId.make("local"),
+};
+const threadId = ThreadId.make("demosynth-audio");
+const initial: BrainLibrary = {
+  notes: [
+    {
+      path: "Decisions/Playback.md",
+      body: "Offline only.",
+      revision: "v1",
+      modified: "2026-12-17",
+    },
+  ],
+  archive: [],
+  unavailable: null,
+  skipped: 0,
+  version: "a",
+  connection: { kind: "local", folder: "" },
+  root: "/example/DemoSynth",
+  ready: true,
+  pins: [],
+  tray: {
+    items: [
+      {
+        kind: "clip",
+        id: "1",
+        label: "Export",
+        text: "Render stems at 48 kHz.",
+        source: threadId,
+        enabled: true,
+      },
+    ],
+    collections: [],
+  },
+};
+const review: ProjectBrainResult = {
+  action: "review",
+  summary: "Playback has a new export requirement. The queue design still needs a decision.",
+  proposals: [
+    {
+      path: "Decisions/Playback.md",
+      body: "Offline only.\n\nExport at 48 kHz.",
+      revision: "v1",
+      reason: "The latest playback discussion confirms the sample rate.",
+    },
+    {
+      path: "Tasks/Export queue.md",
+      body: "Agree on the retry policy.",
+      revision: null,
+      reason: "The retry policy is unresolved.",
+    },
+  ],
+};
+it("compares, edits, approves, skips and cancels librarian suggestions with a narrow tray", async () => {
+  const old = { width: window.innerWidth, height: window.innerHeight };
+  const saved: ProjectBrainInput[] = [];
+  const requests: ProjectBrainInput[] = [];
+  const inserted: string[] = [];
+  const pending = Promise.withResolvers<ProjectBrainResult>();
+  let cancelled = false;
+  let library = initial;
+  try {
+    await page.viewport(1120, 800);
+    await using _screen = await render(
+      <BrainDialog
+        projectName="DemoSynth"
+        project={project}
+        threadId={threadId}
+        initial="review"
+        follow={{ job: null, enqueue: () => undefined, cancel: () => undefined }}
+        write
+        model={{ instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.3-astra" }}
+        update={() => undefined}
+        close={() => undefined}
+        insert={(text) => {
+          inserted.push(text);
+          return true;
+        }}
+        request={async (input, signal) => {
+          if (input.action === "review") {
+            requests.push(input);
+            if (requests.length === 1) return review;
+            signal.addEventListener("abort", () => {
+              cancelled = true;
+            });
+            return pending.promise;
+          }
+          if (input.action === "save") {
+            saved.push(input);
+            library = {
+              ...library,
+              version: "b",
+              notes: [{ ...initial.notes[0]!, body: input.body, revision: "v2" }],
+            };
+          }
+          if (input.action === "tray") library = { ...library, tray: input.tray };
+          return { action: "library", library };
+        }}
+      />,
+    );
+    await checkbox("Include enabled tray items").click();
+    await box("Focus (optional)").fill("Keep the playback requirements current.");
+    await button("Start review").click();
+    await expect.element(button("Review Decisions/Playback.md")).toBeVisible();
+    expect(saved).toHaveLength(0);
+    expect(requests[0]).toMatchObject({
+      useChat: true,
+      useTray: true,
+      threadId,
+      notes: [{ path: "Decisions/Playback.md", revision: "v1" }],
+    });
+    await button("Review Decisions/Playback.md").click();
+    await button("Changes").click();
+    await expect.element(page.getByTestId("note-changes")).toBeVisible();
+    expect(page.getByTestId("note-changes").element().textContent).toContain("+ Export at 48 kHz.");
+    expect(page.getByTestId("note-changes").element().textContent).not.toContain("− Offline only.");
+    await button("Show original").click();
+    await expect.element(box("Markdown")).toHaveValue("Offline only.");
+    await expect.element(button("Approve and save")).toBeDisabled();
+    await button("Show suggestion").click();
+    expect((box("Markdown").element() as HTMLTextAreaElement).value).toContain("Source chat");
+    await box("Markdown").fill("Reviewed offline playback and export.");
+    await button("Approve and save").click();
+    await button("Review Tasks/Export queue.md").click();
+    await button("Skip").click();
+    await expect.element(page.getByText("Review complete")).toBeVisible();
+    expect(saved).toEqual([
+      expect.objectContaining({ body: "Reviewed offline playback and export.", revision: "v1" }),
+    ]);
+    await button("New review").click();
+    await button("Start review").click();
+    await button("Cancel review").click();
+    expect(cancelled).toBe(true);
+    pending.resolve(review);
+    await expect.element(button("Start review")).toBeVisible();
+    await page.viewport(390, 844);
+    await button("Context tray").click();
+    await button("New clip").click();
+    await box("Clip name").fill("Queue");
+    await box("Text").fill("Retry failed exports once.");
+    await button("Add to context").click();
+    await expect.element(button("Insert into chat")).toBeEnabled();
+    await checkbox("Export").click();
+    await button("Insert into chat").click();
+    expect(inserted[0]).toContain("Retry failed exports once.");
+    expect(inserted[0]).not.toContain("48 kHz");
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  } finally {
+    await page.viewport(old.width, old.height);
+  }
+});
+
+it("reviews exactly one new reply with the chosen sources and cancels across chats", async () => {
+  const calls: ProjectBrainInput[] = [];
+  const later = Promise.withResolvers<ProjectBrainResult>();
+  let cancelled = false;
+  async function request(
+    input: ProjectBrainInput,
+    signal: AbortSignal,
+  ): Promise<ProjectBrainResult> {
+    if (input.action === "load") return { action: "library", library: initial };
+    calls.push(input);
+    if (calls.length === 1) return review;
+    signal.addEventListener("abort", () => {
+      cancelled = true;
+    });
+    return later.promise;
+  }
+
+  function TestChat({ route, reply }: { route: string; reply: string | null }) {
+    const follow = useReplyReview(route, reply, request);
+    return (
+      <BrainDialog
+        projectName="DemoSynth"
+        project={project}
+        threadId={threadId}
+        initial="review"
+        write
+        model={{ instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.3-astra" }}
+        update={() => undefined}
+        close={() => undefined}
+        insert={() => true}
+        request={request}
+        follow={follow}
+      />
+    );
+  }
+
+  await using chat = await render(<TestChat route="one" reply="before" />);
+  await checkbox("Include enabled tray items").click();
+  await checkbox("Include project notes").click();
+  await box("Focus (optional)").fill("Update only playback.");
+  await button("After next reply").click();
+  await chat.rerender(<TestChat route="one" reply={null} />);
+  await chat.rerender(<TestChat route="one" reply="before" />);
+  await expect.element(button("Cancel review")).toBeVisible();
+  expect(calls).toHaveLength(0);
+  await chat.rerender(<TestChat route="one" reply="first" />);
+  await expect.element(button("View review")).toBeVisible();
+  await chat.rerender(<TestChat route="one" reply="second" />);
+  expect(calls).toEqual([
+    expect.objectContaining({
+      action: "review",
+      projectId: project.projectId,
+      threadId,
+      useChat: true,
+      useTray: true,
+      version: "a",
+      guidance: "Update only playback.",
+      notes: [],
+    }),
+  ]);
+  await button("View review").click();
+  await expect.element(button("Review Decisions/Playback.md")).toBeVisible();
+  await button("New review").click();
+  await button("Discard").click();
+  await button("After next reply").click();
+  await button("Cancel review").click();
+  await chat.rerender(<TestChat route="one" reply="third" />);
+  expect(calls).toHaveLength(1);
+  await button("After next reply").click();
+  await chat.rerender(<TestChat route="one" reply="fourth" />);
+  await expect.element(page.getByText("Reviewing…")).toBeVisible();
+  await chat.rerender(<TestChat route="two" reply="fifth" />);
+  expect(cancelled).toBe(true);
+  later.resolve(review);
+  await expect.element(button("Start review")).toBeVisible();
+  expect(calls).toHaveLength(2);
+});
+
+it("requires a fresh opt-in to copy if a synced folder or notebook changes", async () => {
+  const old = { width: window.innerWidth, height: window.innerHeight };
+  const changes: ProjectBrainInput[] = [];
+  try {
+    await page.viewport(1120, 800);
+    await using _screen = await render(
+      <BrainDialog
+        initial="storage"
+        project={project}
+        projectName="DemoSynth"
+        threadId={threadId}
+        write
+        model={null}
+        update={() => undefined}
+        close={() => undefined}
+        insert={() => true}
+        request={async (input) => {
+          if (input.action === "connect") {
+            changes.push(input);
+            return {
+              action: "library",
+              library: { ...initial, connection: input.connection, root: input.connection.folder },
+            };
+          }
+          return { action: "library", library: initial };
+        }}
+      />,
+    );
+    await button("Google Drive").click();
+    await expect.element(button("Connect folder")).toBeDisabled();
+    const copy = page.getByRole("checkbox", { name: /^Copy active notes to this location/ });
+    const existing = page.getByRole("checkbox", { name: /^Open an existing T3 notebook/ });
+    await box("Folder path").fill("G:\\My Drive\\Music");
+    await expect.element(copy).not.toBeChecked();
+    await copy.click();
+    await expect.element(copy).toBeChecked();
+    await box("Folder path").fill("G:\\My Drive\\DemoSynth");
+    await expect.element(copy).not.toBeChecked();
+    await copy.click();
+    await existing.click();
+    await expect.element(copy).not.toBeChecked();
+    await button("OneDrive").click();
+    await expect.element(existing).not.toBeChecked();
+    await box("Folder path").fill("C:\\OneDrive\\DemoSynth");
+    await existing.click();
+    expect(changes).toHaveLength(0);
+    await button("Connect folder").click();
+    await expect.element(page.getByText("Folder connected")).toBeVisible();
+    expect(changes).toEqual([
+      {
+        action: "connect",
+        projectId: project.projectId,
+        version: initial.version,
+        copy: false,
+        connection: { kind: "onedrive", folder: "C:\\OneDrive\\DemoSynth", existing: true },
+      },
+    ]);
+  } finally {
+    await page.viewport(old.width, old.height);
+  }
+});

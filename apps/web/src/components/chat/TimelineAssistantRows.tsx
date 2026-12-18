@@ -25,6 +25,8 @@ import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { MessageContextButton } from "./ProjectBrain";
+import { MessageSkillButton } from "./SkillStudio";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
@@ -389,7 +391,21 @@ function AssistantCopyButton({
     return null;
   }
 
-  return <MessageCopyButton text={assistantCopyState.text ?? ""} variant="ghost" />;
+  return (
+    <>
+      <MessageCopyButton text={assistantCopyState.text ?? ""} variant="ghost" />
+      <MessageContextButton
+        messageId={message.id}
+        role="assistant"
+        text={assistantCopyState.text ?? ""}
+      />
+      <MessageSkillButton
+        messageId={message.id}
+        role="assistant"
+        text={assistantCopyState.text ?? ""}
+      />
+    </>
+  );
 }
 
 export function ProposedPlanTimelineRow({
