@@ -25,9 +25,9 @@ test(
     const composer = screen.getByTestId("composer-editor");
     await composer.fill(prompt);
     await composer.press("Enter");
-    await browser.locator("[data-user-message-body]").waitFor();
+    await browser.locator("[data-user-message-body]").filter({ hasText: prompt }).waitFor();
     await browser.evaluate(() => {
-      const body = document.querySelector("[data-user-message-body]")!;
+      const body = Array.from(document.querySelectorAll("[data-user-message-body]")).at(-1)!;
       const range = document.createRange();
       range.selectNodeContents(body);
       const selection = window.getSelection()!;
@@ -121,7 +121,7 @@ test(
     await button("Second Brain").click();
     await button("Context tray").click();
     await button("Source chat").click();
-    await screen.getByText("first fixture turn complete", { exact: true }).first().waitFor();
+    await browser.locator("[data-user-message-body]").filter({ hasText: prompt }).waitFor();
     const source = await browser.evaluate(() =>
       Array.from(document.querySelectorAll("[data-user-message-body]"))
         .map((el) => el.textContent)
