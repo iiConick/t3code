@@ -1,9 +1,11 @@
 import {
+  DEFAULT_SKILL_LEARNING,
   MessageId,
   ThreadId,
   type SkillDocument,
   type SkillStudioInput,
   type SkillStudioResult,
+  type SkillStudioState,
 } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
@@ -50,6 +52,124 @@ function Editor({ request, insert }: { request: Request; insert: (text: string) 
   );
 }
 
+it("only reviews visible excerpts, saves with approval and compares history before restoring", async () => {
+  const initial: SkillDocument = {
+    name: "review-paper",
+    scope: "project",
+    description: "Review a research paper.",
+    instructions: "Identify unsupported claims.",
+    revision: "first",
+  };
+  let skill = initial;
+  let state: SkillStudioState = {
+    version: "",
+    learning: DEFAULT_SKILL_LEARNING,
+    history: [],
+    hidden: 0,
+  };
+  const proposal = initial.instructions + "\n\nGroup findings by impact.";
+  const writes: SkillStudioInput[] = [];
+  const reviews: SkillStudioInput[] = [];
+  const request: Request = async (input) => {
+    switch (input.action) {
+      case "list":
+        return { action: "list", items: [skill] };
+      case "open":
+        return { action: "open", skill, state };
+      case "preview":
+        return {
+          action: "preview",
+          context: {
+            examples: input.context ? [{ id: question.messageId, role: "user", text: prompt }] : [],
+            notes: input.projectNotes ? "AGENTS.md\nUse the lab style." : "",
+          },
+        };
+      case "review":
+        reviews.push(input);
+        return {
+          action: "review",
+          id: "group-by-impact",
+          review: {
+            decision: "change",
+            reason: "Grouping makes serious issues easier to find.",
+            evidence: "Group findings by impact.",
+            instructions: proposal,
+            description: skill.description,
+          },
+        };
+      case "save": {
+        writes.push(input);
+        state = {
+          ...state,
+          version: "v" + writes.length,
+          learning: input.learning ?? state.learning,
+          history:
+            input.instructions === skill.instructions
+              ? []
+              : [{ revision: skill.revision, savedAt: "2026-12-19T13:00:00Z" }],
+        };
+        skill = {
+          ...skill,
+          instructions: input.instructions,
+          revision: input.instructions === initial.instructions ? "first" : "second",
+        };
+        return { action: "save", skill, state, refreshed: true };
+      }
+      case "version":
+        return { action: "version", draft: initial };
+      default:
+        throw new Error("Unexpected action " + input.action);
+    }
+  };
+  await using _screen = await render(<Editor request={request} insert={() => false} />);
+  await button("Learn from this").click();
+  await page.getByText("$review-paper").first().click();
+  await button("Enable Assisted learning").click();
+  await box("Learning focus").fill("Organization of findings");
+  await button("Save and preview").click();
+  await expect.element(page.getByText("Nearby messages (1)")).toBeVisible();
+  expect(reviews).toHaveLength(0);
+  await page.getByRole("checkbox", { name: "Include nearby messages" }).click();
+  await page.getByRole("checkbox", { name: "Attach project notes" }).click();
+  await page.getByText("Project notes", { exact: true }).click();
+  await expect.element(page.getByText(/Use the lab style/)).toBeVisible();
+  await box("What should change?").fill("Keep this order in future reviews.");
+  await button("Review suggestion").click();
+  await expect.element(button("Accept and save")).toBeVisible();
+  expect(reviews).toMatchObject([
+    {
+      version: "v1",
+      selection: answer,
+      context: { examples: [], notes: "AGENTS.md\nUse the lab style." },
+    },
+  ]);
+  expect(writes).toMatchObject([
+    {
+      instructions: initial.instructions,
+      learning: { mode: "assisted", focus: "Organization of findings" },
+    },
+  ]);
+  await button("Dismiss").click();
+  expect(writes).toHaveLength(1);
+  await button("Learn from this").click();
+  await button("Review suggestion").click();
+  await button("Accept and save").click();
+  await button("My skills").click();
+  expect(writes[1]).toMatchObject({ revision: "first", instructions: proposal });
+  await page.getByText("$review-paper").first().click();
+  await button("Version history").click();
+  await button("Compare").click();
+  await expect.element(button("Restore version")).toBeVisible();
+  expect(writes).toHaveLength(2);
+  await button("Restore version").click();
+  await expect.element(button("Done")).toBeVisible();
+  expect(writes[2]).toMatchObject({
+    revision: "second",
+    version: "v2",
+    instructions: initial.instructions,
+  });
+});
+
 it("reviews agent output before writing, preserves manual changes and ignores late drafts", async () => {
   const saved: SkillDocument[] = [];
   const drafts: SkillStudioInput[] = [];
@@ -62,6 +182,12 @@ it("reviews agent output before writing, preserves manual changes and ignores la
       return intercept(input, signal);
     }
     switch (input.action) {
+      case "preview":
+      case "review":
+      case "version":
+      case "sources":
+      case "enhance":
+        throw new Error("Unexpected skill action");
       case "list":
         return {
           action: "list",

@@ -115,5 +115,35 @@ test(
     expect(expanded).toContain("$review-paper");
     expect(expanded).toContain(prompt + " Include a concrete fix.");
     await app.screenshot("inserted-instructions");
+    await button("Manage skills").click();
+    await screen.getByRole("dialog").getByText("$review-paper", { exact: true }).click();
+    await button("Version history").click();
+    await button("Compare").click();
+    await button("Restore version").waitFor();
+    await app.screenshot("compare-skill");
+    await button("Restore version").click();
+    await button("My skills").click();
+    await screen.getByRole("dialog").getByText("$review-paper", { exact: true }).click();
+    await box("Instructions").waitFor();
+    expect(
+      await browser.evaluate(() =>
+        Array.from(document.querySelectorAll("textarea")).map((t) => t.value),
+      ),
+    ).toContain(prompt);
+    await button("Close").click();
+    await button("Enhance prompt").click();
+    await box("Revision").waitFor();
+    await app.screenshot("enhance-preview");
+    const revision = expanded + " Check the appendix too.";
+    await box("Revision").fill(revision);
+    await button("Use revision").click();
+    await button("Undo").waitFor();
+    await app.screenshot("enhanced");
+    await button("Undo").click();
+    expect(
+      await browser.evaluate(
+        () => document.querySelector('[data-testid="composer-editor"]')?.textContent ?? "",
+      ),
+    ).toBe(expanded);
   },
 );

@@ -211,7 +211,10 @@ export async function listSkills(roots: SkillRoots) {
 export async function saveSkill(
   roots: SkillRoots,
   input: Omit<Extract<SkillStudioInput, { action: "save" }>, "threadId">,
-  options?: { newDirectory: boolean },
+  options?: {
+    newDirectory?: boolean;
+    beforeWrite?: (previous: SkillDocument | null) => Promise<() => Promise<void>>;
+  },
 ) {
   const { scope, name, revision, instructions } = input;
   checkName(name);
@@ -248,10 +251,21 @@ export async function saveSkill(
       existing.doc.set("description", description);
       header = "---\n" + existing.doc.toString({ lineWidth: 0 }) + "---\n";
     }
+    if (
+      existing &&
+      existing.skill.description === description &&
+      existing.skill.instructions === instructions
+    ) {
+      // Changing a learning preference must not rewrite a portable skill or trigger file sync.
+      await options?.beforeWrite?.(existing.skill);
+      return existing.skill;
+    }
     const source = header + "\n" + instructions + "\n";
     const value = documentOf(source, scope, name);
     await NodeFSP.writeFile(temp, source, { flag: "wx", mode: 0o600 });
+    let rollback: (() => Promise<void>) | undefined;
     try {
+      rollback = await options?.beforeWrite?.(existing?.skill ?? null);
       if (!existing) {
         // Some cloud or network drives reject hard links. Keep exclusive creation on those filesystems too.
         await NodeFSP.link(temp, dest).catch(async (e: unknown) => {
@@ -270,6 +284,9 @@ export async function saveSkill(
           await NodeFSP.rename(temp, dest);
         });
       }
+    } catch (cause) {
+      await rollback?.();
+      throw cause;
     } finally {
       await NodeFSP.unlink(temp).catch(() => undefined);
     }

@@ -408,6 +408,8 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
     skillHomePath: runtime.homeLayout.sharedHomePath,
     reviewBrain: (value) => protect("reviewProjectBrain", nativeGeneration.reviewBrain(value)),
     draftSkill: (value) => protect("generateSkillDraft", nativeGeneration.draftSkill(value)),
+    reviewSkill: (value) => protect("reviewSkill", nativeGeneration.reviewSkill(value)),
+    enhancePrompt: (value) => protect("enhancePrompt", nativeGeneration.enhancePrompt(value)),
     investigatesCheckout: true,
     auth: runtime.auth.controller,
     snapshotForCwd: (cwd: string) =>

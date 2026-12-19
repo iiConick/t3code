@@ -302,7 +302,8 @@ import { observeResize } from "~/lib/observeResize";
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
 
-import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
+import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon, PencilLineIcon } from "lucide-react";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCitationNavigation";
@@ -633,6 +634,7 @@ export interface ChatComposerProps {
   onFileOpen: (attachment: ChatFileAttachment) => void;
 }
 
+const ComposerAssistance = lazy(() => import("./ComposerAssistance"));
 const LazyComposerAddProviderDialog = lazy(() =>
   import("./ComposerAddProviderDialog").then((module) => ({
     default: module.ComposerAddProviderDialog,
@@ -2223,6 +2225,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return true;
   };
   const applyPromptReplacementStable = useStableCallback(applyPromptReplacement);
+  const replaceAssistedDraft = useStableCallback((expectedText: string, replacement: string) =>
+    applyPromptReplacement(0, promptRef.current.length, replacement, { expectedText }),
+  );
 
   const readComposerSnapshot = (): {
     value: string;
@@ -4603,6 +4608,32 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : shortcutLabelForCommand(keybindings, "thread.stop", {
         context: { composerEmpty: true, turnRunning: true },
       });
+  const [enhancement, setEnhancement] = useState<{ key: string; open: boolean } | null>(null);
+  const canAssist = Boolean(
+    (settings.composerAssistanceEnabled || settings.enhancePromptEnabled) &&
+    canOperateThread &&
+    !backgroundThread &&
+    !isComposerApprovalState &&
+    !activePendingProgress &&
+    !pendingUserInputs.length &&
+    !isEditingQueuedMessage &&
+    !isSendBusy &&
+    !projectSelectionRequired &&
+    !speechInput.freezesEditor &&
+    !prompt.trimStart().startsWith("/") &&
+    prompt.length <= 48000,
+  );
+  if (
+    enhancement &&
+    (enhancement.key !== composerDraftTargetKey ||
+      !canAssist ||
+      !settings.enhancePromptEnabled ||
+      !prompt.trim())
+  )
+    setEnhancement(null);
+  const closeEnhancement = useStableCallback(() =>
+    setEnhancement((previous) => (previous ? { ...previous, open: false } : null)),
+  );
   const composerForm = (
     <form
       ref={composerFormRef}
@@ -4677,6 +4708,30 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       <BrainComposerBar />
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
+          {canAssist &&
+          activeProjectId &&
+          prompt.trim() &&
+          (settings.composerAssistanceEnabled || enhancement) ? (
+            <Suspense fallback={null}>
+              <ComposerAssistance
+                key={composerDraftTargetKey}
+                environmentId={environmentId}
+                threadId={routeKind === "server" ? activeThreadId : null}
+                projectId={activeProjectId}
+                modelSelection={selectedModelSelection}
+                providers={providerInstanceEntries}
+                skills={selectedProviderSkills}
+                files={composerFiles}
+                images={composerImages}
+                prompt={prompt}
+                passive={settings.composerAssistanceEnabled}
+                clarification={settings.clarificationStyle}
+                open={Boolean(enhancement?.open)}
+                close={closeEnhancement}
+                replace={replaceAssistedDraft}
+              />
+            </Suspense>
+          ) : null}
           <ComposerBannerStack items={shelfItems} />
           <ReadAloudBar />
           {showComposerTopDrawer ? (
@@ -5062,6 +5117,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 )}
               >
                 {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
+                {canAssist && settings.enhancePromptEnabled && activeProjectId ? (
+                  <div className="me-1">
+                    <SharedTooltipTrigger
+                      label={gt`Enhance prompt`}
+                      render={
+                        <Button
+                          size="icon-sm"
+                          type="button"
+                          variant="ghost-muted"
+                          aria-label={gt`Enhance prompt`}
+                          disabled={!prompt.trim()}
+                          onClick={() =>
+                            setEnhancement({ key: composerDraftTargetKey, open: true })
+                          }
+                        />
+                      }
+                    >
+                      <PencilLineIcon className="size-4" />
+                    </SharedTooltipTrigger>
+                  </div>
+                ) : null}
                 <div
                   data-chat-composer-actions="right"
                   data-chat-composer-transition-actions="true"
