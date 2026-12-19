@@ -14,6 +14,8 @@ import { render } from "../../../test/render";
 import "~/index.css";
 import type { SkillSource } from "./SkillStudio";
 import SkillStudioDialog from "./SkillStudioDialog";
+import LocalSkillEditor from "./companion/LocalSkillEditor";
+import type { Skill } from "./companion/skills";
 
 const prompt = "Review each research paper for unsupported claims and cite the relevant section.";
 const answer =
@@ -51,6 +53,68 @@ function Editor({ request, insert }: { request: Request; insert: (text: string) 
     />
   );
 }
+
+it("reviews a local AIMAX skill only on request and saves edited instructions locally", async () => {
+  const data = {
+    id: "project",
+    name: "Review",
+    instructions: "Check the facts.",
+    auto: true,
+    triggers: "review",
+  };
+  const calls: SkillStudioInput[] = [];
+  const saves: Skill[] = [];
+  const request: Request = async (input) => {
+    calls.push(input);
+    if (input.action === "preview")
+      return { action: "preview", context: { examples: [], notes: "" } };
+    if (input.action !== "reviewLocal") throw new Error(input.action);
+    return {
+      action: "review",
+      id: "id",
+      review: {
+        decision: "change",
+        description: data.name,
+        instructions: "Check the facts.\n\nGroup findings by impact.",
+        evidence: "Group findings by impact.",
+        reason: "Keep the grouping.",
+      },
+    };
+  };
+  await using _screen = await render(
+    <LocalSkillEditor
+      edit={{ data, saved: true, source: reply, context: "" }}
+      reviewer={{ model: "codex", threadId: ThreadId.make("local"), request }}
+      write={(_old, current) => {
+        if (current) saves.push(current);
+        return true;
+      }}
+      cancel={() => undefined}
+    />,
+  );
+  expect(calls).toHaveLength(0);
+  await page.getByRole("switch", { name: "Assisted learning" }).click();
+  await box("Learning focus").fill("Group related results");
+  await button("Save and preview").click();
+  await expect.element(button("Review suggestion")).toBeEnabled();
+  expect(calls.map((item) => item.action)).toEqual(["preview"]);
+  expect(saves[0]?.instructions).toBe(data.instructions);
+  await button("Review suggestion").click();
+  await button("Edit first").click();
+  const instructions = box("Instructions added to the agent’s input");
+  await expect.element(instructions).toHaveValue("Check the facts.\n\nGroup findings by impact.");
+  await instructions.fill("Check the facts.\n\nList blockers first.");
+  await button("Save skill").click();
+  expect(saves).toHaveLength(2);
+  expect(saves[1]).toMatchObject({
+    auto: true,
+    triggers: "review",
+    instructions: "Check the facts.\n\nList blockers first.",
+  });
+  expect(saves[1]?.history?.[0]?.instructions).toBe(data.instructions);
+  expect(calls.map((item) => item.action)).toEqual(["preview", "reviewLocal"]);
+  expect(JSON.stringify(saves)).not.toContain(answer);
+});
 
 it("only reviews visible excerpts, saves with approval and compares history before restoring", async () => {
   const initial: SkillDocument = {
@@ -184,6 +248,7 @@ it("reviews agent output before writing, preserves manual changes and ignores la
     switch (input.action) {
       case "preview":
       case "review":
+      case "reviewLocal":
       case "version":
       case "sources":
       case "enhance":

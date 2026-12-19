@@ -248,16 +248,31 @@ export const make = Effect.gen(function* () {
       };
     }
     if (!thread) return yield* missing();
-    if (input.action === "review") {
+    if (input.action === "review" || input.action === "reviewLocal") {
       if (!enabled || !instance?.reviewSkill || !input.selection.trim())
         return yield* error("Use an enabled Codex chat and a selected message to review a skill.");
       if (input.reviewer !== modelSelection.model)
         return yield* error("The reviewer model changed. Reopen the preview before reviewing.");
-      const skill = yield* files(() => openSkill(roots, input.scope, input.name));
-      const state = yield* files(() => readSkillState(stateDir, roots, input.scope, input.name));
+      const local = input.action === "reviewLocal";
+      const skill = local
+        ? {
+            scope: "project" as const,
+            name: input.name,
+            description: input.name,
+            instructions: input.instructions,
+            revision: "",
+          }
+        : yield* files(() => openSkill(roots, input.scope, input.name));
+      const state = local
+        ? { learning: input.learning, version: "", hidden: [] as readonly string[] }
+        : yield* files(() => readSkillState(stateDir, roots, input.scope, input.name));
       if (state.learning.mode !== "assisted")
         return yield* error("Enable Assisted learning for this skill first.");
-      if (skill.revision !== input.revision || state.version !== input.version)
+      if (local) {
+        if (!skill.name.trim() || !skill.instructions.trim())
+          return yield* error("Choose a saved AIMAX skill before reviewing.");
+        yield* files(async () => checkLocked(state.learning, skill.instructions));
+      } else if (skill.revision !== input.revision || state.version !== input.version)
         return yield* error(
           "Skill or learning settings changed. Reopen the skill before reviewing.",
         );
@@ -269,7 +284,15 @@ export const make = Effect.gen(function* () {
           ),
         );
       const review = yield* files(async () => {
-        const suggestion = groundReview(raw, input, skill);
+        const suggestion = groundReview(
+          local ? { ...raw, description: skill.name } : raw,
+          input,
+          skill,
+        );
+        if (local && suggestion.instructions.length > 5000)
+          throw error(
+            "The proposed instructions exceed the local skill limit. Request a shorter edit.",
+          );
         if (suggestion.decision === "change") checkLocked(state.learning, suggestion.instructions);
         return suggestion;
       });

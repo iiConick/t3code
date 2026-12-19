@@ -8,7 +8,7 @@ import {
 import { useGT } from "gt-react";
 import { AppsSelection } from "../studio/AppsSelection";
 import type { SkillSelection } from "./companion/skills";
-import { useCanReviewSkill, useSkillStudio } from "./SkillStudio";
+import { useCanReviewSkill, useSkillStudio, type SkillSource } from "./SkillStudio";
 import { useCaptureContext } from "./ProjectBrain";
 import {
   ListPlusIcon,
@@ -380,12 +380,15 @@ export function AssistantSelectionToolbar({
           variant="ghost"
           size="sm"
           onClick={() => {
-            openSkills({
+            const source: SkillSource = {
               messageId,
               text: skill.text,
               role: prompt ? "user" : "assistant",
               learn: true,
-            });
+            };
+            if (aimax?.hasAttribute("data-aimax-skills")) {
+              aimax.dispatchEvent(new CustomEvent<SkillSource>("aimax-learn", { detail: source }));
+            } else openSkills(source);
             view.getSelection()?.removeAllRanges();
             dismiss();
           }}

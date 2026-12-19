@@ -4744,6 +4744,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             <Suspense fallback={null}>
               <ComposerAssistance
                 key={composerDraftTargetKey}
+                aimaxKey={aimaxKey}
                 environmentId={environmentId}
                 threadId={routeKind === "server" ? activeThreadId : null}
                 projectId={activeProjectId}

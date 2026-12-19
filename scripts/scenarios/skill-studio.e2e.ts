@@ -147,3 +147,72 @@ test(
     ).toBe(expanded);
   },
 );
+
+test(
+  "Inspect an active local AIMAX skill, undo a change and prepare a skill file without sending",
+  WEB,
+  async ({ t3, app, screen, browser }) => {
+    const project = await t3.project("Workshop");
+    const thread = await t3.thread({
+      project,
+      title: "Analysis",
+      messages: ["Explain the method"],
+      model: "multi-turn",
+    });
+    await t3.open("/settings/chat");
+    await screen.getByRole("switch", "Passive assistance").check();
+    await t3.open(thread);
+    const button = (name: string) => screen.getByRole("button", name, { exact: true });
+    const box = (name: string) => screen.getByRole("textbox", name);
+    const prompt = "Run my usual analysis, accuracy only today.";
+    const original = "Check missing values.";
+    const open = async () => {
+      await button("Open AIMAX").click();
+      await screen.getByRole("dialog").getByRole("button", "Skills", { exact: true }).click();
+    };
+    await screen.getByTestId("composer-editor").fill(prompt);
+    await open();
+    await button("Save prompt as skill").click();
+    await box("Skill name").fill("Lab method");
+    await box("Suggest for these tasks or keywords").fill("classification, metrics");
+    await box("Instructions added to the agent’s input").fill(original);
+    await screen.getByRole("switch", "Assisted learning").check();
+    await box("Learning focus").fill("Keep reporting requirements consistent");
+    await app.screenshot("aimax-learning");
+    await button("Save skill").click();
+    await button("Edit Lab method").click();
+    await box("Instructions added to the agent’s input").fill(original + "\n\nReport macro F1.");
+    await button("Save skill").click();
+    await button("Use once").click();
+    await button("Context (1)").click();
+    await screen.getByText("AIMAX · 1 · Lab method", { exact: true }).last().click();
+    await app.screenshot("aimax-context");
+    await button("Enhance prompt").click();
+    await screen.getByRole("dialog").getByText("AIMAX · 1 · Lab method", { exact: true }).waitFor();
+    await button("Keep original").click();
+    await button("Remove AIMAX · 1 · Lab method").click();
+    await expect(button("Context (1)")).not.toBeVisible();
+    await open();
+    await button("Edit Lab method").click();
+    await button("Version history").click();
+    await button("Compare").click();
+    await app.screenshot("aimax-compare");
+    await button("Restore version").click();
+    await screen.getByText(original, { exact: true }).waitFor();
+    await button("Copy to Skill Studio").click();
+    await box("Instructions").waitFor();
+    expect(
+      await browser.evaluate(() =>
+        Array.from(document.querySelectorAll("textarea")).map((item) => item.value),
+      ),
+    ).toContain(original);
+    await app.screenshot("aimax-copy");
+    await button("Close").click();
+    await button("Discard").click();
+    expect(
+      await browser.evaluate(
+        () => document.querySelector('[data-testid="composer-editor"]')?.textContent ?? null,
+      ),
+    ).toBe(prompt);
+  },
+);

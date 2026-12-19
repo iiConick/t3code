@@ -31,6 +31,20 @@ export const SkillLearning = Schema.Struct({
   clarification: Schema.NullOr(ClarificationStyle),
 });
 export type SkillLearning = typeof SkillLearning.Type;
+export function skillParagraphs(instructions: string) {
+  return instructions
+    .replaceAll("\r\n", "\n")
+    .split(/\n[ \t]*\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+export function retainsProtectedParagraphs(learning: SkillLearning, instructions: string) {
+  if (learning.locked.length === 0) return true;
+  const blocks = new Set(skillParagraphs(instructions));
+  return (
+    learning.locked.join("\n\n").length <= 48000 && learning.locked.every((s) => blocks.has(s))
+  );
+}
 export const DEFAULT_SKILL_LEARNING: SkillLearning = {
   mode: "static",
   focus: "",
@@ -54,6 +68,14 @@ const ReviewContext = Schema.Struct({
   notes: text(6400),
 });
 export type SkillReviewContext = typeof ReviewContext.Type;
+const ReviewExample = {
+  ...Target,
+  reviewer: Schema.String,
+  selection: Instructions,
+  sourceRole: Schema.Literals(["user", "assistant"]),
+  guidance: text(2000),
+  context: ReviewContext,
+};
 export const SkillReview = Schema.Struct({
   decision: Schema.Literals(["change", "covered", "unchanged"]),
   reason: Schema.String,
@@ -106,16 +128,18 @@ export const SkillStudioInput = Schema.Union([
     projectNotes: Schema.Boolean,
   }),
   Schema.Struct({
-    ...Target,
+    ...ReviewExample,
     action: Schema.Literal("review"),
     ...Location,
-    reviewer: Schema.String,
     revision: Revision,
     version: Revision,
-    selection: Instructions,
-    sourceRole: Schema.Literals(["user", "assistant"]),
-    guidance: text(2000),
-    context: ReviewContext,
+  }),
+  Schema.Struct({
+    ...ReviewExample,
+    action: Schema.Literal("reviewLocal"),
+    name: text(80),
+    instructions: text(5000),
+    learning: SkillLearning,
   }),
   Schema.Struct({
     ...ComposerTarget,

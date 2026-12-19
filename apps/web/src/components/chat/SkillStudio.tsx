@@ -2,7 +2,13 @@ import { createContext, lazy, Suspense, use, useState, type ReactNode } from "re
 import { BookOpenIcon, BookPlusIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
-import { type ScopedThreadRef, type MessageId, WS_METHODS } from "@t3tools/contracts";
+import {
+  type ScopedThreadRef,
+  type MessageId,
+  type SkillStudioInput,
+  type SkillStudioResult,
+  WS_METHODS,
+} from "@t3tools/contracts";
 import {
   createEnvironmentRpcCommand,
   squashAtomCommandFailure,
@@ -21,11 +27,21 @@ export type SkillSource = {
 };
 export type SkillSeed = { name: string; description: string; instructions: string };
 type Open = (source: SkillSource | null, seed?: SkillSeed) => void;
-const OpenSkillStudio = createContext<{ open: Open; writable: boolean; canReview: boolean } | null>(
-  null,
-);
+type Reviewer = {
+  model: string;
+  threadId: ScopedThreadRef["threadId"];
+  request: (input: SkillStudioInput, signal: AbortSignal) => Promise<SkillStudioResult>;
+};
+const OpenSkillStudio = createContext<{
+  open: Open;
+  writable: boolean;
+  reviewer: Reviewer | null;
+} | null>(null);
+export function useSkillReviewer() {
+  return use(OpenSkillStudio)?.reviewer ?? null;
+}
 export function useCanReviewSkill() {
-  return use(OpenSkillStudio)?.canReview ?? false;
+  return Boolean(useSkillReviewer());
 }
 export function useSkillStudio(requireWrite = false) {
   const value = use(OpenSkillStudio);
@@ -103,11 +119,18 @@ export function SkillStudioProvider({
   const run = useAtomCommand(studioCommand, { reportFailure: false });
   const allowed = read && thread !== null;
   const threadId = thread?.threadId;
+  const request: Reviewer["request"] = async (input, signal) => {
+    if (!thread || !allowed || thread.threadId !== input.threadId)
+      throw new Error("Reopen the current chat to manage its skills.");
+    const result = await run({ environmentId: thread.environmentId, input }, { signal });
+    if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+    return result.value;
+  };
   const value =
     allowed && env && threadId
       ? {
           writable: write,
-          canReview: write && Boolean(model),
+          reviewer: write && model ? { model, threadId, request } : null,
           open: (source: SkillSource | null, seed?: SkillSeed) =>
             setSession({ thread: { environmentId: env, threadId }, source, seed: seed ?? null }),
         }
@@ -137,11 +160,7 @@ export function SkillStudioProvider({
             seed={session.seed}
             writable={write}
             close={() => setSession(null)}
-            request={async (input, signal) => {
-              const result = await run({ environmentId: thread.environmentId, input }, { signal });
-              if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-              return result.value;
-            }}
+            request={request}
           />
         </Suspense>
       ) : null}

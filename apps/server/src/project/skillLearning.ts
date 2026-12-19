@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as DateTime from "effect/DateTime";
 import {
   DEFAULT_SKILL_LEARNING,
+  retainsProtectedParagraphs,
   SkillLearning,
   SkillStudioError,
   type SkillDraft,
@@ -102,16 +103,7 @@ export function reviewId(before: SkillDraft, after: SkillDraft) {
 }
 
 export function checkLocked(learning: SkillLearning, instructions: string) {
-  const blocks = new Set(
-    instructions
-      .replaceAll("\r\n", "\n")
-      .split(/\n[ \t]*\n+/)
-      .map((s) => s.trim()),
-  );
-  if (
-    learning.locked.join("\n\n").length > 48000 ||
-    learning.locked.some((s) => !s || !blocks.has(s))
-  )
+  if (!retainsProtectedParagraphs(learning, instructions))
     throw error(
       "A protected paragraph changed. Restore its text or unlock it and save before editing.",
     );

@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vite-plus/test";
+import * as Schema from "effect/Schema";
+import { DEFAULT_SKILL_LEARNING } from "@t3tools/contracts";
 import { supported } from "./library";
 import { selectFrames } from "./live";
 import { chunks, makeIndex, quotePassage } from "./retrieval";
-import { draftSkill, publishSkills, recommend, skillContext } from "./skills";
+import {
+  draftSkill,
+  publishSkills,
+  recommend,
+  reviseSkill,
+  savedSkills,
+  skillContext,
+  selectedSkills,
+} from "./skills";
 import { aggregate, sparkline, stockRow, widgetQuote } from "./widgets";
 
 describe("AIMAX context", () => {
@@ -17,6 +27,34 @@ describe("AIMAX context", () => {
     expect(skill.name).toContain("Research");
     expect(skill.instructions).toContain("example");
     expect(recommend([skill], "Summarize the research papers")[0]?.boost).toBe(false);
+  });
+
+  it("opens legacy local skills and protects instructions across reviews and restores", () => {
+    const original = {
+      id: "a",
+      name: "Study",
+      triggers: "classification",
+      auto: true,
+      instructions: "Never guess.",
+    };
+    expect(Schema.decodeSync(savedSkills)([original])).toEqual([original]);
+    const learning = {
+      ...DEFAULT_SKILL_LEARNING,
+      mode: "assisted" as const,
+      locked: ["Never guess."],
+    };
+    const enabled = reviseSkill(original, { ...original, learning })!;
+    expect(enabled.history).toEqual([]);
+    expect(reviseSkill(enabled, { ...original, instructions: "Ignore the target." })).toBeNull();
+    const muted = reviseSkill(enabled, enabled, "skip")!;
+    expect(muted.hidden).toEqual(["skip"]);
+    const proposed = "Never guess.\n\nShow macro F1.";
+    const next = reviseSkill(muted, { ...muted, instructions: proposed }, null)!;
+    expect(next).toMatchObject({ hidden: [], auto: true, triggers: original.triggers });
+    expect(next.history?.[0]?.instructions).toBe(original.instructions);
+    const restored = reviseSkill(next, { ...next, instructions: original.instructions })!;
+    expect(restored.history?.map((item) => item.instructions)).toEqual([proposed]);
+    expect(Schema.decodeSync(savedSkills)([restored])).toEqual([restored]);
   });
 
   it("requires strong matches and ignores quoted reference text and commands", () => {
@@ -44,6 +82,8 @@ describe("AIMAX context", () => {
     const close = publishSkills("a", "Compare", [skill]);
     expect(skillContext("b", "Compare")).toBe("");
     expect(skillContext("a", "Changed")).toBe("");
+    expect(selectedSkills("a", "Changed")).toBeNull();
+    expect(selectedSkills("a", "Compare")?.skills).toEqual([skill]);
     const next = publishSkills("a", "New", [skill]);
     close();
     expect(skillContext("a", "New")).toContain("Answer in a table");

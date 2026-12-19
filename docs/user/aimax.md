@@ -24,6 +24,22 @@ Type “What game strategy should I use here?” Select the suggestion to see th
 
 **Auto-boost** is off for each new skill. Enable it to attach that skill when at least two different trigger words match or a multiword trigger matches. Up to three skills can accompany a request. Slash commands skip them. The provider receives the actual instructions as part of your message. To change a preference, edit or delete it under **Skills**.
 
+### Teach a skill from a correction
+
+Local project skills start in **Static** mode. In a saved Codex chat, highlight the part of a prompt or reply to keep and choose **Learn from this**. Choose a local skill, or open **Skill Studio** for a project or personal skill file.
+
+1. Turn on **Assisted learning** for one skill. Set the focus and protect any paragraphs that should stay as written. Choose **Save and preview**.
+2. Review the selection, nearby messages and optional project notes. **Review suggestion** sends the previewed material and the current instructions to a separate read-only Codex session using your model allowance.
+3. Review the evidence and changes. You can edit the proposal, save it, dismiss it or hide it. **Version history** lets you compare and restore the last 20 instruction versions. Unlock a protected paragraph and save that setting before changing its text.
+
+Your local skill, settings and history stay in this client profile. Learning leaves the matching phrases and Auto-boost setting alone. **Copy to Skill Studio** opens an editable draft of a skill file. Saving the file creates a separate copy. The original stays local.
+
+### Use a shorter prompt
+
+Under **Settings → Chat**, enable **Passive assistance** to inspect active AIMAX skills, explicit skill mentions and pinned notes. Hints use local rules. You can remove a source from the draft or dismiss a question and keep typing. **Enhance prompt** works independently. Review the included excerpts, then generate or edit a revision. Removing a source from the prompt editor leaves the original chat context intact.
+
+For example, select a classification skill and write “Run my usual analysis, accuracy only today.” The current request takes priority over a saved reporting preference. Review the wording, apply it or keep the original. Nothing is sent to chat until you choose Send. See [composer settings and skill files](./composer.md#teach-a-skill-from-a-message).
+
 ## Ask about a game while playing
 
 1. Start in an ordinary chat with a model that accepts images. Choose **Watch → Choose a window** and select just the game if possible. Check the preview. If an exclusive full-screen game appears black, try a windowed mode.

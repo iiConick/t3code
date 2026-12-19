@@ -91,6 +91,7 @@ export function SkillReviewPanel({
   model,
   source,
   threadId,
+  local,
   request,
   edit,
   save,
@@ -101,8 +102,12 @@ export function SkillReviewPanel({
   state: SkillStudioState;
   model: string | null;
   source: SkillSource | null;
-  threadId: ThreadId;
-  request: Request;
+  threadId: ThreadId | null;
+  local?: {
+    hidden: readonly string[];
+    history: readonly { revision: string; instructions: string }[];
+  };
+  request: Request | null;
   edit: (draft: SkillDraft) => void;
   save: (draft: SkillDraft, hiddenId?: string) => void;
   back: () => void;
@@ -120,7 +125,7 @@ export function SkillReviewPanel({
   const active = useRef<AbortController | null>(null);
   const top = useRef<HTMLDivElement>(null);
   const requestPreview = useEffectEvent((signal: AbortSignal) => {
-    if (!source) return;
+    if (!source || !request || !threadId) return;
     void request(
       {
         action: "preview",
@@ -157,7 +162,7 @@ export function SkillReviewPanel({
       ? { instructions: proposal.instructions, description: proposal.description }
       : null);
   async function start(input: SkillStudioInput) {
-    if (active.current) return;
+    if (!request || active.current) return;
     const control = new AbortController();
     active.current = control;
     setPending(true);
@@ -166,7 +171,12 @@ export function SkillReviewPanel({
       const result = await request(input, control.signal);
       if (control.signal.aborted) return;
       if (result.action === "version") setVersion(result.draft);
-      if (result.action === "review") setReview(result);
+      if (result.action === "review")
+        setReview(
+          local?.hidden.includes(result.id) && result.review?.decision === "change"
+            ? { ...result, review: null }
+            : result,
+        );
       top.current?.scrollIntoView({ block: "nearest" });
     } catch (cause) {
       if (!control.signal.aborted)
@@ -183,25 +193,40 @@ export function SkillReviewPanel({
     }
   }
   function reviewSelection() {
-    if (!source || !context || !model) return;
-    void start({
-      action: "review",
+    if (!source || !context || !model || !threadId) return;
+    const example = {
       reviewer: model,
       threadId,
-      scope: skill.scope,
-      name: skill.name,
-      revision: skill.revision,
-      version: state.version,
       guidance,
       sourceRole: source.role,
       selection: source.text,
       context,
-    });
+    };
+    void start(
+      local
+        ? {
+            action: "reviewLocal",
+            ...example,
+            name: skill.name,
+            instructions: skill.instructions,
+            learning: state.learning,
+          }
+        : {
+            action: "review",
+            ...example,
+            scope: skill.scope,
+            name: skill.name,
+            revision: skill.revision,
+            version: state.version,
+          },
+    );
   }
   return (
     <div className="space-y-4">
       <div ref={top} className="flex flex-wrap items-center justify-between gap-2">
-        <code className="break-all text-sm font-medium">{"$" + skill.name}</code>
+        <code className="break-all text-sm font-medium">
+          {local ? skill.name : "$" + skill.name}
+        </code>
         <Button variant="ghost-muted" size="sm" disabled={saving} onClick={back}>
           <ArrowLeftIcon />
           {gt`Edit skill`}
@@ -369,15 +394,22 @@ export function SkillReviewPanel({
                 variant="outline"
                 size="sm"
                 disabled={busy}
-                onClick={() =>
-                  void start({
-                    action: "version",
-                    threadId,
-                    scope: skill.scope,
-                    name: skill.name,
-                    revision: item.revision,
-                  })
-                }
+                onClick={() => {
+                  const saved = local?.history.find((h) => h.revision === item.revision);
+                  if (saved)
+                    setVersion({
+                      description: skill.description,
+                      instructions: saved.instructions,
+                    });
+                  else if (!local && threadId)
+                    void start({
+                      action: "version",
+                      threadId,
+                      scope: skill.scope,
+                      name: skill.name,
+                      revision: item.revision,
+                    });
+                }}
               >{gt({ context: "compare a saved skill version" })`Compare`}</Button>
             </div>
           ))}

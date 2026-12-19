@@ -1,11 +1,67 @@
+import * as Schema from "effect/Schema";
+import {
+  DEFAULT_SKILL_LEARNING,
+  SkillLearning,
+  retainsProtectedParagraphs,
+} from "@t3tools/contracts";
 import { randomUUID } from "~/lib/utils";
-export type Skill = {
-  id: string;
-  name: string;
-  triggers: string;
-  instructions: string;
-  auto: boolean;
-};
+
+const LocalSkill = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  triggers: Schema.String,
+  instructions: Schema.String,
+  auto: Schema.Boolean,
+  version: Schema.optionalKey(Schema.String),
+  learning: Schema.optionalKey(SkillLearning),
+  hidden: Schema.optionalKey(Schema.Array(Schema.String)),
+  history: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        revision: Schema.String,
+        savedAt: Schema.String,
+        instructions: Schema.String,
+      }),
+    ),
+  ),
+});
+export type Skill = typeof LocalSkill.Type;
+export const savedSkills = Schema.Array(LocalSkill);
+
+export function reviseSkill(
+  before: Skill | null,
+  draft: Skill,
+  hide?: string | null,
+): Skill | null {
+  const instructions = draft.instructions.trim();
+  const learning = draft.learning ?? DEFAULT_SKILL_LEARNING;
+  if (
+    !retainsProtectedParagraphs(learning, instructions) ||
+    (before?.learning && !retainsProtectedParagraphs(before.learning, instructions))
+  )
+    return null;
+  const history = before?.history ?? [];
+  const hidden = before?.hidden ?? [];
+  return {
+    ...draft,
+    name: draft.name.trim(),
+    instructions,
+    learning,
+    version: randomUUID(),
+    hidden: hide === null ? [] : hide ? Array.from(new Set([...hidden, hide])) : hidden,
+    history:
+      before && before.instructions !== instructions
+        ? [
+            {
+              revision: before.version ?? randomUUID(),
+              savedAt: new Date().toISOString(),
+              instructions: before.instructions,
+            },
+            ...history.filter((item) => item.instructions !== instructions),
+          ].slice(0, 20)
+        : history,
+  };
+}
 
 export type SkillSelection =
   | { kind: "prompt"; text: string; context: string }
@@ -142,25 +198,46 @@ export function recommend(skills: readonly Skill[], prompt: string) {
     .slice(0, 3);
 }
 
-const active = new Map<string, { prompt: string; skills: readonly Skill[] }>();
+const active = new Map<
+  string,
+  { prompt: string; skills: readonly Skill[]; remove?: ((id: string) => void) | undefined }
+>();
+const listeners = new Set<() => void>();
 
-export function publishSkills(key: string, prompt: string, skills: readonly Skill[]) {
-  const entry = { prompt, skills };
-  active.set(key, entry);
+export function subscribeToSkills(listener: () => void) {
+  listeners.add(listener);
   return () => {
-    if (active.get(key) === entry) active.delete(key);
+    listeners.delete(listener);
+  };
+}
+
+export function selectedSkills(key: string, prompt: string) {
+  const entry = active.get(key);
+  return entry?.prompt === prompt && entry.skills.length && !prompt.trimStart().startsWith("/")
+    ? entry
+    : null;
+}
+
+export function publishSkills(
+  key: string,
+  prompt: string,
+  skills: readonly Skill[],
+  remove?: (id: string) => void,
+) {
+  const entry = { prompt, skills, remove };
+  active.set(key, entry);
+  if (skills.length) for (const listener of listeners) listener();
+  return () => {
+    if (active.get(key) === entry) {
+      active.delete(key);
+      if (skills.length) for (const listener of listeners) listener();
+    }
   };
 }
 
 export function skillContext(key: string, prompt: string) {
-  const entry = active.get(key);
-  if (
-    !entry ||
-    !entry.skills.length ||
-    entry.prompt !== prompt ||
-    prompt.trimStart().startsWith("/")
-  )
-    return "";
+  const entry = selectedSkills(key, prompt);
+  if (!entry) return "";
   return [
     "[AIMAX skills selected for this request. Follow the current request if preferences conflict.]",
     ...entry.skills.map((skill) => `## ${skill.name}\n${skill.instructions}`),

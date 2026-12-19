@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   CheckIcon,
@@ -29,6 +29,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogDescription, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Textarea } from "../ui/textarea";
 import { studioCommand } from "./SkillStudio";
+import { selectedSkills, subscribeToSkills } from "./companion/skills";
 import { useBrainActions } from "./ProjectBrain";
 import { librarianModel } from "./projectBrain.logic";
 import { ComposerBanner } from "./ComposerBanner";
@@ -346,8 +347,17 @@ function EnhanceDialog({
   );
 }
 
-export default function ComposerAssistance({ providers, ...props }: Props) {
+export default function ComposerAssistance({
+  aimaxKey,
+  providers,
+  ...props
+}: Props & { aimaxKey: string }) {
   const { environmentId, projectId, threadId, modelSelection } = props;
+  const local = useSyncExternalStore(
+    subscribeToSkills,
+    () => selectedSkills(aimaxKey, props.prompt),
+    () => null,
+  );
   const allowed = useAtomValue(studioCommand.permissionAtom(environmentId, { action: "sources" }));
   const run = useAtomCommand(studioCommand, { reportFailure: false });
   const request: Request = async (input, signal) => {
@@ -358,6 +368,7 @@ export default function ComposerAssistance({ providers, ...props }: Props) {
   return (
     <ComposerAssistanceView
       {...props}
+      local={local}
       model={allowed ? librarianModel(providers, modelSelection) : null}
       request={allowed ? request : null}
       key={JSON.stringify([
@@ -373,6 +384,7 @@ export default function ComposerAssistance({ providers, ...props }: Props) {
 
 export function ComposerAssistanceView({
   prompt,
+  local,
   model,
   modelSelection,
   threadId,
@@ -387,6 +399,7 @@ export function ComposerAssistanceView({
   files,
   images,
 }: Omit<Props, "providers" | "environmentId"> & {
+  local?: ReturnType<typeof selectedSkills>;
   request: Request | null;
   model: ModelSelection | null;
 }) {
@@ -445,7 +458,11 @@ export function ComposerAssistanceView({
   const current = lookup && resolved?.key === lookup ? resolved : null;
   const loading = Boolean(lookup && !current);
   const selected = current?.items ?? [];
-  const selectedStyle = selected.find((item) => item.clarification)?.clarification ?? clarification;
+  const activeSkills = needed ? (local?.skills ?? []) : [];
+  const selectedStyle =
+    selected.find((item) => item.clarification)?.clarification ??
+    activeSkills.find((item) => item.learning?.clarification)?.learning?.clarification ??
+    clarification;
   const attachments = [...files, ...images];
   const sources: Source[] = [];
   for (const mention of mentions) {
@@ -457,14 +474,21 @@ export function ComposerAssistanceView({
       remove: () => apply(prompt, removeSkillMention(prompt, mention)),
     });
   }
+  for (const [index, item] of activeSkills.entries()) {
+    sources.push({
+      label: gt`AIMAX · ${{ number: index + 1 }} · ${{ name: item.name }}`,
+      text: item.instructions,
+      remove: () => local?.remove?.(item.id),
+    });
+  }
   for (const pin of brain?.pinned ?? []) {
     sources.push({ label: pin.path, text: pin.body, remove: () => brain?.skipPin(pin.path) });
   }
   const format =
-    passive && !loading && selectedStyle !== "manual" && selected.length === 1
+    passive && !loading && selectedStyle !== "manual" && mentions.length + activeSkills.length === 1
       ? savedFormat(
           prompt,
-          selected.map((item) => item.instructions),
+          [...selected, ...activeSkills].map((item) => item.instructions),
         )
       : null;
   const hint =
@@ -520,7 +544,7 @@ export function ComposerAssistanceView({
                 ) : (
                   <span className="truncate">
                     {format
-                      ? "$" + selected[0]?.name + " · " + format
+                      ? sources[0]?.label + " · " + format
                       : sources.map((source) => source.label).join(" · ")}
                   </span>
                 )}

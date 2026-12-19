@@ -1,37 +1,26 @@
-import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import { CheckIcon, HighlighterIcon, PencilIcon, PlusIcon, WandIcon, XIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useLocalStorage } from "../../../hooks/useLocalStorage";
+import { getLocalStorageItem, useLocalStorage } from "../../../hooks/useLocalStorage";
 import { useOwnerWindow } from "../../../lib/ownerWindow";
 import { Button } from "../../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../../ui/dialog";
-import { Input } from "../../ui/input";
-import { Switch } from "../../ui/switch";
-import { Textarea } from "../../ui/textarea";
-import { inferSkill } from "./ollama";
+import { useSkillStudio, useSkillReviewer, type SkillSource } from "../SkillStudio";
+import type { Edit } from "./LocalSkillEditor";
 import {
   draftSkill,
   publishSkills,
   recommend,
+  savedSkills,
   skillFromSelection,
   type Skill,
   type SkillSelection,
 } from "./skills";
 
 const Dashboard = lazy(() => import("./Dashboard"));
-const savedSkills = Schema.Array(
-  Schema.Struct({
-    id: Schema.String,
-    name: Schema.String,
-    triggers: Schema.String,
-    instructions: Schema.String,
-    auto: Schema.Boolean,
-  }),
-);
+const LocalSkillEditor = lazy(() => import("./LocalSkillEditor"));
 const none: readonly Skill[] = [];
 type Entry = { id: string; role: string; text: string; streaming?: boolean | undefined };
-type Edit = { data: Skill; context: string };
 type Props = {
   scope: string;
   draft: string;
@@ -59,119 +48,6 @@ function Mark() {
   );
 }
 
-function SkillEditor({
-  edit,
-  save,
-  cancel,
-  remove,
-}: {
-  edit: Edit;
-  save: (value: Skill) => void;
-  cancel: () => void;
-  remove: (() => void) | undefined;
-}) {
-  const gt = useGT();
-  const [value, setValue] = useState(edit.data);
-  const [confirm, setConfirm] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const job = useRef<AbortController | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Cancel local inference when the user leaves this editor.
-  useEffect(() => () => job.current?.abort(), []);
-  const suggest = async () => {
-    const controller = new AbortController();
-    job.current = controller;
-    setFailed(false);
-    setPending(true);
-    const guess = await inferSkill(value.instructions, edit.context, controller.signal).catch(
-      () => null,
-    );
-    if (controller.signal.aborted) return;
-    if (guess) setValue({ ...value, ...guess, auto: false });
-    else setFailed(true);
-    setPending(false);
-  };
-  return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <h2 className="text-xl font-semibold">{remove ? gt`Edit skill` : gt`Create skill`}</h2>
-      <label className="block space-y-1 text-sm">
-        <span>{gt`Skill name`}</span>
-        <Input
-          disabled={pending}
-          value={value.name}
-          maxLength={80}
-          onChange={(e) => setValue({ ...value, name: e.currentTarget.value })}
-        />
-      </label>
-      <label className="block space-y-1 text-sm">
-        <span>{gt`Suggest for these tasks or keywords`}</span>
-        <Input
-          disabled={pending}
-          value={value.triggers}
-          maxLength={280}
-          placeholder={gt`For example, literature review, research, papers`}
-          onChange={(e) => setValue({ ...value, triggers: e.currentTarget.value })}
-        />
-      </label>
-      <label className="block space-y-1 text-sm">
-        <span>{gt`Instructions added to the agent’s input`}</span>
-        <Textarea
-          disabled={pending}
-          value={value.instructions}
-          rows={7}
-          maxLength={5000}
-          onChange={(e) => setValue({ ...value, instructions: e.currentTarget.value })}
-        />
-      </label>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={pending || !value.instructions.trim()}
-          onClick={() => void suggest()}
-        >
-          <WandIcon />
-          {pending ? gt`Inferring…` : gt`Refine with Ollama`}
-        </Button>
-        <span>{gt`Sends the instructions and nearby prompt to local Qwen.`}</span>
-        {failed && <p role="alert">{gt`Check Ollama and qwen3-vl:2b. Your draft is unchanged.`}</p>}
-      </div>
-      <label className="flex items-center gap-2 text-sm">
-        <Switch
-          checked={value.auto}
-          disabled={pending}
-          onCheckedChange={(auto) => setValue({ ...value, auto })}
-        />
-        {gt`Auto-boost strong matches in this project`}
-      </label>
-      <p className="text-xs text-muted-foreground">
-        {gt`Review the instructions and remove one-off details or secrets. Auto-boost adds them to matching messages until you turn it off.`}
-      </p>
-      <div className="flex flex-wrap justify-end gap-2">
-        {remove && (
-          <div className="me-auto">
-            <Button
-              variant="ghost-destructive"
-              onClick={() => (confirm ? remove() : setConfirm(true))}
-            >
-              {confirm ? gt`Confirm delete` : gt`Delete`}
-            </Button>
-          </div>
-        )}
-        <Button variant="ghost" onClick={cancel}>{gt`Cancel`}</Button>
-        <Button
-          disabled={pending || !value.name.trim() || !value.instructions.trim()}
-          onClick={() =>
-            save({ ...value, name: value.name.trim(), instructions: value.instructions.trim() })
-          }
-        >
-          {gt`Save skill`}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 export function Aimax({
   scope,
   draft,
@@ -186,7 +62,31 @@ export function Aimax({
   const gt = useGT();
   const view = useOwnerWindow();
   const host = useRef<HTMLDivElement>(null);
-  const [skills, saveSkills] = useLocalStorage(`aimax.skills.v1.${scope}`, none, savedSkills);
+  const storageKey = `aimax.skills.v1.${scope}`;
+  const [skills, saveSkills] = useLocalStorage(storageKey, none, savedSkills);
+  const studio = useSkillStudio(true);
+  const reviewer = useSkillReviewer();
+  const [source, setSource] = useState<SkillSource | null>(null);
+  function write(previous: Skill | null, next: Skill | null) {
+    const id = previous?.id ?? next?.id;
+    if (!id) return false;
+    try {
+      const all = getLocalStorageItem(storageKey, savedSkills) ?? none;
+      const current = all.find((s) => s.id === id) ?? null;
+      if (
+        previous?.version
+          ? previous.version !== current?.version
+          : JSON.stringify(current) !== JSON.stringify(previous)
+      )
+        return false;
+      const rest = all.filter((s) => s.id !== id);
+      saveSkills(next ? [next, ...rest] : rest);
+      const saved = getLocalStorageItem(storageKey, savedSkills)?.find((s) => s.id === id);
+      return next ? saved?.version === next.version : !saved;
+    } catch {
+      return false;
+    }
+  }
   const [tab, setTab] = useState<"dashboard" | "skills" | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [selected, setSelected] = useState("");
@@ -225,10 +125,12 @@ export function Aimax({
   );
   const close = () => {
     setTab(null);
+    setSource(null);
     setEdit(null);
     setBoardSelection("");
   };
   const create = (text: string, example = false, context = "") => {
+    setSource(null);
     setEdit({ data: draftSkill(text, context, example), context });
     setTab("skills");
   };
@@ -241,7 +143,10 @@ export function Aimax({
   };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The imperative send path can only read skills shown for this exact draft revision.
-  useLayoutEffect(() => publishSkills(draft, prompt, chosen), [draft, prompt, chosen]);
+  useLayoutEffect(
+    () => publishSkills(draft, prompt, chosen, (id) => toggle(id, false)),
+    [draft, prompt, chosen, toggle],
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Draft selections stay in the composer. Sent messages use the timeline toolbar.
   useEffect(() => {
     const node = host.current;
@@ -259,20 +164,33 @@ export function Aimax({
     };
     const captureSkill = (event: Event) => {
       const selection = (event as CustomEvent<SkillSelection>).detail;
+      setSource(null);
       setEdit(skillFromSelection(selection, history));
       setTab("skills");
     };
+    const learn = (event: Event) => {
+      setSource((event as CustomEvent<SkillSource>).detail);
+      setEdit(null);
+      setTab("skills");
+    };
     view.document.addEventListener("selectionchange", readSelection);
+    node.addEventListener("aimax-learn", learn);
     node.addEventListener("aimax-skill", captureSkill);
     return () => {
       node.removeEventListener("aimax-skill", captureSkill);
+      node.removeEventListener("aimax-learn", learn);
       view.document.removeEventListener("selectionchange", readSelection);
     };
   }, [view, history]);
 
   return (
     <>
-      <div data-aimax="" ref={host} className="col-start-1 row-start-1 flex">
+      <div
+        data-aimax=""
+        data-aimax-skills={skills.length || undefined}
+        ref={host}
+        className="col-start-1 row-start-1 flex"
+      >
         <Button
           size="xs"
           variant="ghost"
@@ -373,6 +291,7 @@ export function Aimax({
                 onClick={() => {
                   setTab(name);
                   setEdit(null);
+                  setSource(null);
                   setBoardSelection("");
                 }}
               >
@@ -398,57 +317,107 @@ export function Aimax({
                 />
               </Suspense>
             ) : edit ? (
-              <SkillEditor
-                key={edit.data.id}
-                edit={edit}
-                cancel={() => setEdit(null)}
-                save={(value) => {
-                  saveSkills((all) => [value, ...all.filter((s) => s.id !== value.id)]);
-                  setEdit(null);
-                }}
-                remove={
-                  skills.some((s) => s.id === edit.data.id)
-                    ? () => {
-                        saveSkills((all) => all.filter((s) => s.id !== edit.data.id));
-                        setEdit(null);
-                      }
-                    : undefined
-                }
-              />
+              <Suspense fallback={<p>{gt`Loading…`}</p>}>
+                <LocalSkillEditor
+                  key={edit.data.id}
+                  edit={edit}
+                  reviewer={reviewer}
+                  write={write}
+                  cancel={() => {
+                    setEdit(null);
+                    setSource(null);
+                  }}
+                />
+              </Suspense>
             ) : tab === "skills" ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-xl font-semibold">{gt`Project skills`}</h2>
-                  <Button size="sm" onClick={() => create(prompt)}>
-                    <PlusIcon />
-                    {prompt ? gt`Save prompt as skill` : gt`New skill`}
-                  </Button>
+                  <h2 className="me-auto text-xl font-semibold">
+                    {source ? gt`Learn from this` : gt`Project skills`}
+                  </h2>
+                  {studio && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        close();
+                        studio(source);
+                      }}
+                    >{gt`Skill Studio`}</Button>
+                  )}
+                  {!source && (
+                    <Button size="sm" onClick={() => create(prompt)}>
+                      <PlusIcon />
+                      {prompt ? gt`Save prompt as skill` : gt`New skill`}
+                    </Button>
+                  )}
                 </div>
-                <p className="text-sm text-muted-foreground">{gt`Highlight a prompt or reply to capture a technique. Review each suggestion before saving. A checkmark in the composer means the instructions will be sent.`}</p>
+                {source ? (
+                  <>
+                    <blockquote className="max-h-24 select-text overflow-y-auto rounded-lg bg-muted/40 p-3 text-sm whitespace-pre-wrap wrap-anywhere">
+                      {source.text}
+                    </blockquote>
+                    <p className="text-sm text-muted-foreground">{gt`Choose a local skill or open Skill Studio to review a skill file.`}</p>
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground">{gt`Highlight a prompt or reply to capture a technique. Review each suggestion before saving. A checkmark in the composer means the instructions will be sent.`}</p>
+                )}
                 {skills.map((skill) => (
                   <div key={skill.id} className="space-y-2 rounded-xl border p-4">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="me-auto font-semibold">{skill.name}</h3>
                       {skill.auto && <span className="text-xs text-aimax">{gt`Auto-boost`}</span>}
-                      <Button
-                        size="icon-xs"
-                        variant="ghost"
-                        aria-label={gt`Edit ${{ name: skill.name }}`}
-                        onClick={() => setEdit({ data: skill, context: "" })}
-                      >
-                        <PencilIcon />
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        disabled={command || (!chosen.includes(skill) && chosen.length >= 3)}
-                        onClick={() => {
-                          toggle(skill.id, !chosen.includes(skill));
-                          close();
-                        }}
-                      >
-                        {chosen.includes(skill) ? gt`Remove from draft` : gt`Use once`}
-                      </Button>
+                      <span className="text-xs text-muted-foreground">
+                        {skill.learning?.mode === "assisted" ? gt`Assisted` : gt`Static`}
+                      </span>
+                      {source ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setEdit({ data: skill, saved: true, context: "", source })}
+                        >{gt`Learn from this`}</Button>
+                      ) : (
+                        <>
+                          {studio && (
+                            <Button
+                              size="xs"
+                              variant="ghost-muted"
+                              onClick={() => {
+                                const name = skill.name
+                                  .toLowerCase()
+                                  .replace(/[^a-z0-9]+/g, "-")
+                                  .slice(0, 64)
+                                  .replace(/^-|-$/g, "");
+                                close();
+                                studio(null, {
+                                  name,
+                                  description: skill.triggers.trim() || skill.name,
+                                  instructions: skill.instructions,
+                                });
+                              }}
+                            >{gt`Copy to Skill Studio`}</Button>
+                          )}
+                          <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={gt`Edit ${{ name: skill.name }}`}
+                            onClick={() => setEdit({ data: skill, context: "", saved: true })}
+                          >
+                            <PencilIcon />
+                          </Button>
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            disabled={command || (!chosen.includes(skill) && chosen.length >= 3)}
+                            onClick={() => {
+                              toggle(skill.id, !chosen.includes(skill));
+                              close();
+                            }}
+                          >
+                            {chosen.includes(skill) ? gt`Remove from draft` : gt`Use once`}
+                          </Button>
+                        </>
+                      )}
                     </div>
                     <p className="text-xs text-muted-foreground">{skill.triggers}</p>
                     <p className="line-clamp-3 text-sm whitespace-pre-wrap">{skill.instructions}</p>

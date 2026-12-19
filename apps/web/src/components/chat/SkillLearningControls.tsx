@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useGT } from "gt-react";
 import { LockKeyholeIcon, SlidersHorizontalIcon } from "lucide-react";
-import type { SkillLearning } from "@t3tools/contracts";
+import { skillParagraphs, type SkillLearning } from "@t3tools/contracts";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
 import { Switch } from "../ui/switch";
@@ -27,16 +27,7 @@ export function SkillLearningControls({
   const gt = useGT();
   const [open, setOpen] = useState(initiallyOpen);
   const assisted = value.mode === "assisted";
-  const paragraphs = Array.from(
-    new Set([
-      ...value.locked,
-      ...instructions
-        .replaceAll("\r\n", "\n")
-        .split(/\n[ \t]*\n+/)
-        .map((s) => s.trim())
-        .filter(Boolean),
-    ]),
-  );
+  const paragraphs = Array.from(new Set([...value.locked, ...skillParagraphs(instructions)]));
   return (
     <div className="rounded-lg border">
       <div className="flex items-center gap-2 px-3 py-2">
