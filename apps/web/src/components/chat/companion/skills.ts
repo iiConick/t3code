@@ -4,6 +4,7 @@ import {
   SkillLearning,
   retainsProtectedParagraphs,
 } from "@t3tools/contracts";
+import type { LearningTurn } from "./learningStore";
 import { randomUUID } from "~/lib/utils";
 
 const LocalSkill = Schema.Struct({
@@ -81,7 +82,9 @@ export function skillFromSelection(
         ? ""
         : (history.slice(0, index).findLast((entry) => entry.role === "user")?.text ?? "");
   }
-  const context = request.split("[AIMAX skills")[0]!.split("[Screen context")[0]!.slice(0, 750);
+  const context = request
+    .split(/\[(?:AIMAX (?:skills|preferences)|Screen context)/u, 1)[0]!
+    .slice(0, 750);
   return { data: draftSkill(selection.text, context, selection.kind === "reply"), context };
 }
 
@@ -200,7 +203,12 @@ export function recommend(skills: readonly Skill[], prompt: string) {
 
 const active = new Map<
   string,
-  { prompt: string; skills: readonly Skill[]; remove?: ((id: string) => void) | undefined }
+  {
+    prompt: string;
+    skills: readonly Skill[];
+    learning: LearningTurn | undefined;
+    remove?: ((id: string) => void) | undefined;
+  }
 >();
 const listeners = new Set<() => void>();
 
@@ -218,19 +226,28 @@ export function selectedSkills(key: string, prompt: string) {
     : null;
 }
 
+export function selectedLearning(key: string, prompt: string) {
+  const entry = active.get(key);
+  return entry?.prompt === prompt && !prompt.trimStart().startsWith("/")
+    ? entry.learning
+    : undefined;
+}
+
 export function publishSkills(
   key: string,
   prompt: string,
   skills: readonly Skill[],
   remove?: (id: string) => void,
+  learning?: LearningTurn,
 ) {
-  const entry = { prompt, skills, remove };
+  const entry = { prompt, skills, remove, learning };
   active.set(key, entry);
-  if (skills.length) for (const listener of listeners) listener();
+  if (skills.length || learning?.preferences.length) for (const listener of listeners) listener();
   return () => {
     if (active.get(key) === entry) {
       active.delete(key);
-      if (skills.length) for (const listener of listeners) listener();
+      if (skills.length || learning?.preferences.length)
+        for (const listener of listeners) listener();
     }
   };
 }

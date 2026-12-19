@@ -52,6 +52,7 @@ interface Actions {
   readTray: () => Promise<string>;
   open: (tab: BrainTab) => void;
   capture: Capture | null;
+  addNote?: ((text: string, label: string) => Promise<boolean>) | undefined;
   dismiss: () => void;
   count: number;
   stale: number;
@@ -133,10 +134,10 @@ export function useProjectBrain(input: {
       : [];
   const pins = pinnedContext(pinned);
   async function capture(text: string, label: string, messageId?: MessageId) {
-    if (!project || !key || !write || !text.trim()) return;
+    if (!project || !key || !write || !text.trim()) return false;
     if (text.length > BRAIN_TRAY_LIMIT) {
       toastManager.add({ type: "warning", title: gt`Select a shorter excerpt` });
-      return;
+      return false;
     }
     try {
       const result = await request({
@@ -161,6 +162,7 @@ export function useProjectBrain(input: {
           },
         }));
         if (result.duplicate) setOpened({ key, tab: "tray" });
+        return true;
       }
     } catch (e) {
       toastManager.add({
@@ -169,6 +171,7 @@ export function useProjectBrain(input: {
         description: e instanceof Error ? e.message : String(e),
       });
     }
+    return false;
   }
   const actions: Actions | null = key
     ? {
@@ -183,6 +186,7 @@ export function useProjectBrain(input: {
             throw new Error(gt`Check enabled items and missing notes in the tray first.`);
           return tray.text;
         },
+        addNote: write ? capture : undefined,
         capture: write
           ? (text, label, messageId) => {
               void capture(text, label, messageId);

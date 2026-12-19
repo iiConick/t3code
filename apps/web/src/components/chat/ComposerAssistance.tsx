@@ -29,7 +29,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogDescription, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Textarea } from "../ui/textarea";
 import { studioCommand } from "./SkillStudio";
-import { selectedSkills, subscribeToSkills } from "./companion/skills";
+import { selectedSkills, selectedLearning, subscribeToSkills } from "./companion/skills";
 import { useBrainActions } from "./ProjectBrain";
 import { librarianModel } from "./projectBrain.logic";
 import { ComposerBanner } from "./ComposerBanner";
@@ -189,18 +189,19 @@ function EnhanceDialog({
         },
         controller.signal,
       );
-      if (controller.signal.aborted || result.action !== "enhance") return;
-      setGenerated({ prompt: result.result.prompt, signature });
-      setRevised(result.result.prompt);
-      setQuestion(result.result.question);
+      if (controller.signal.aborted) return;
+      if (result.action === "enhance") {
+        setGenerated({ prompt: result.result.prompt, signature });
+        setRevised(result.result.prompt);
+        setQuestion(result.result.question);
+      }
     } catch (cause) {
       if (!controller.signal.aborted)
         setError(cause instanceof Error ? cause.message : gt`Your draft is unchanged. Try again.`);
-    } finally {
-      if (!controller.signal.aborted) {
-        active.current = null;
-        setPending(false);
-      }
+    }
+    if (!controller.signal.aborted) {
+      active.current = null;
+      setPending(false);
     }
   }
   return (
@@ -358,6 +359,11 @@ export default function ComposerAssistance({
     () => selectedSkills(aimaxKey, props.prompt),
     () => null,
   );
+  const learning = useSyncExternalStore(
+    subscribeToSkills,
+    () => selectedLearning(aimaxKey, props.prompt),
+    () => undefined,
+  );
   const allowed = useAtomValue(studioCommand.permissionAtom(environmentId, { action: "sources" }));
   const run = useAtomCommand(studioCommand, { reportFailure: false });
   const request: Request = async (input, signal) => {
@@ -369,6 +375,7 @@ export default function ComposerAssistance({
     <ComposerAssistanceView
       {...props}
       local={local}
+      learning={learning}
       model={allowed ? librarianModel(providers, modelSelection) : null}
       request={allowed ? request : null}
       key={JSON.stringify([
@@ -385,6 +392,7 @@ export default function ComposerAssistance({
 export function ComposerAssistanceView({
   prompt,
   local,
+  learning,
   model,
   modelSelection,
   threadId,
@@ -400,6 +408,7 @@ export function ComposerAssistanceView({
   images,
 }: Omit<Props, "providers" | "environmentId"> & {
   local?: ReturnType<typeof selectedSkills>;
+  learning?: ReturnType<typeof selectedLearning>;
   request: Request | null;
   model: ModelSelection | null;
 }) {
@@ -479,6 +488,13 @@ export function ComposerAssistanceView({
       label: gt`AIMAX · ${{ number: index + 1 }} · ${{ name: item.name }}`,
       text: item.instructions,
       remove: () => local?.remove?.(item.id),
+    });
+  }
+  for (const [index, item] of (learning?.preferences ?? []).entries()) {
+    sources.push({
+      label: gt`Preference · ${{ number: index + 1 }}`,
+      text: item.instruction,
+      remove: () => learning?.omit(item.topic),
     });
   }
   for (const pin of brain?.pinned ?? []) {

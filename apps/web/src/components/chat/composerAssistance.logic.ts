@@ -6,7 +6,11 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 
 export function draftSkills(prompt: string, catalog: readonly ServerProviderSkill[]) {
-  if (!prompt.includes("$")) return [];
+  return resolveDraftSkills(prompt, catalog).skills;
+}
+
+export function resolveDraftSkills(prompt: string, catalog: readonly ServerProviderSkill[]) {
+  if (!prompt.includes("$")) return { skills: [], unresolved: false };
   const mentions = new Map<string, { start: number; end: number }[]>();
   for (const token of collectComposerInlineTokens(prompt + " ")) {
     if (token.type !== "skill" || !token.source.startsWith("$")) continue;
@@ -14,13 +18,13 @@ export function draftSkills(prompt: string, catalog: readonly ServerProviderSkil
     if (ranges) ranges.push(token);
     else mentions.set(token.value, [token]);
   }
-  if (!mentions.size) return [];
+  if (!mentions.size) return { skills: [], unresolved: false };
   const enabled = new Map<string, ServerProviderSkill | null>();
   for (const item of catalog) {
     if (item.enabled && item.userInvocable !== false && mentions.has(item.name))
       enabled.set(item.name, enabled.has(item.name) ? null : item);
   }
-  return Array.from(mentions).flatMap(([name, ranges]) => {
+  const skills = Array.from(mentions).flatMap(([name, ranges]) => {
     const entry = enabled.get(name);
     if (!entry) return [];
     return [
@@ -32,6 +36,7 @@ export function draftSkills(prompt: string, catalog: readonly ServerProviderSkil
       },
     ];
   });
+  return { skills, unresolved: skills.length !== mentions.size };
 }
 
 export function removeSkillMention(prompt: string, skill: ReturnType<typeof draftSkills>[number]) {

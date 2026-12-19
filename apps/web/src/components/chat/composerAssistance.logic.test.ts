@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import {
   composerHint,
   draftSkills,
+  resolveDraftSkills,
   editablePrompt,
   preservesComposerReferences,
   removeSkillMention,
@@ -51,6 +52,9 @@ it("matches explicit, enabled, unambiguous skills and removes just their occurre
   expect(draftSkills(text, [s, { ...s, path: "/other" }])).toHaveLength(0);
   const matches = draftSkills(text, [s]);
   expect(matches).toHaveLength(1);
+  expect(resolveDraftSkills(text, [s]).unresolved).toBe(false);
+  expect(resolveDraftSkills(text + " $missing", [s]).unresolved).toBe(true);
+  expect(resolveDraftSkills(text, [s, { ...s, path: "/other" }]).unresolved).toBe(true);
   expect(removeSkillMention(text, matches[0]!)).toBe("Analyze @data.csv using ");
   expect(draftSkills("$50 and $unknown", [s])).toHaveLength(0);
 });

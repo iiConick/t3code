@@ -73,6 +73,15 @@ export function SkillLearningControls({
               />
             </label>
           ) : null}
+          {assisted ? (
+            <label className="flex items-center gap-2 text-sm">
+              <Switch
+                checked={value.crossChat !== false}
+                onCheckedChange={(crossChat) => onChange({ ...value, crossChat })}
+              />
+              {gt`Include when this project learns across chats`}
+            </label>
+          ) : null}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium">{gt`Clarification style`}</span>
             <ClarificationSelect

@@ -19,7 +19,13 @@ import {
   skillState,
   reviewId,
 } from "./skillLearning.ts";
-import { enhancementPrompt, groundReview, learningPrompt } from "./skillPrompts.ts";
+import {
+  enhancementPrompt,
+  groundReview,
+  learningPrompt,
+  patternPrompt,
+  groundPattern,
+} from "./skillPrompts.ts";
 import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import { ProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.ts";
 import { ProviderRegistry } from "../provider/ProviderRegistry.ts";
@@ -186,7 +192,9 @@ export const make = Effect.gen(function* () {
             Effect.orElseSucceed(() => null),
           );
           if (!skill) continue;
-          const { learning } = yield* files(() => readSkillState(stateDir, roots, scope, ref.name));
+          const { learning, version } = yield* files(() =>
+            readSkillState(stateDir, roots, scope, ref.name),
+          );
           matches.push({
             scope,
             name: skill.name,
@@ -195,6 +203,9 @@ export const make = Effect.gen(function* () {
                 ? skill.instructions.slice(0, 4999) + "…"
                 : skill.instructions,
             clarification: learning.clarification,
+            ...(learning.mode === "assisted" && learning.crossChat !== false && version
+              ? { learningVersion: version }
+              : {}),
           });
         }
         if (matches.length === 1) skills.push(...matches);
@@ -226,6 +237,22 @@ export const make = Effect.gen(function* () {
                 )
             : false;
       return { action: "save", skill, state, refreshed };
+    }
+    if (input.action === "reviewPattern") {
+      if (!enabled || !instance?.reviewSkill || input.examples.some((e) => !e.trim()))
+        return yield* error("Choose an available Codex reviewer and valid examples.");
+      const result = yield* instance
+        .reviewSkill({
+          cwd,
+          modelSelection,
+          prompt: patternPrompt(input.kind, input.examples),
+        })
+        .pipe(
+          Effect.mapError(() =>
+            error("The review did not finish. Your preferences are unchanged."),
+          ),
+        );
+      return yield* files(async () => groundPattern(result, input.examples));
     }
     if (input.action === "enhance") {
       if (!input.prompt.trim() || input.prompt.trimStart().startsWith("/"))

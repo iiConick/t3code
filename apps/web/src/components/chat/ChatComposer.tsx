@@ -5140,17 +5140,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   key={JSON.stringify([aimaxScope, aimaxKey])}
                   className="mx-2 mb-1 grid max-h-[42vh] grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-0.5 overflow-y-auto"
                 >
-                  <Aimax
-                    scope={aimaxScope}
-                    draft={aimaxKey}
-                    prompt={prompt}
-                    history={aimaxHistory}
-                    disabled={!canInsertComposerText}
-                    model={selectedModel}
-                    choose={openModelPickerStable}
-                    connect={canAddProvider ? openAddProvider : undefined}
-                    insert={insertComposerTextAtEndStable}
-                  />
+                  {activeProjectId ? (
+                    <Aimax
+                      context={{
+                        environmentId,
+                        projectId: activeProjectId,
+                        threadId: routeKind === "server" ? activeThreadId : null,
+                        catalog: selectedProviderSkills,
+                        modelSelection: selectedModelSelection,
+                        providers: providerInstanceEntries,
+                      }}
+                      scope={aimaxScope}
+                      draft={aimaxKey}
+                      prompt={prompt}
+                      history={aimaxHistory}
+                      disabled={!canInsertComposerText}
+                      model={selectedModel}
+                      choose={openModelPickerStable}
+                      connect={canAddProvider ? openAddProvider : undefined}
+                      insert={insertComposerTextAtEndStable}
+                    />
+                  ) : null}
                   <Watch
                     draft={aimaxKey}
                     speech={speechInput}

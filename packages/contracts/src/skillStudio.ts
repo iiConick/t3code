@@ -26,6 +26,7 @@ export type ClarificationStyle = typeof ClarificationStyle.Type;
 
 export const SkillLearning = Schema.Struct({
   mode: Schema.Literals(["static", "assisted"]),
+  crossChat: Schema.optionalKey(Schema.Boolean),
   focus: text(1000),
   locked: Schema.Array(Instructions).check(Schema.isMaxLength(64)),
   clarification: Schema.NullOr(ClarificationStyle),
@@ -87,6 +88,7 @@ export type SkillReview = typeof SkillReview.Type;
 export const EnhancedPrompt = Schema.Struct({ prompt: Schema.String, question: Schema.String });
 export type EnhancedPrompt = typeof EnhancedPrompt.Type;
 const ComposerSkill = Schema.Struct({
+  learningVersion: Schema.optionalKey(Revision),
   ...Location,
   instructions: Instructions,
   clarification: Schema.NullOr(ClarificationStyle),
@@ -150,6 +152,12 @@ export const SkillStudioInput = Schema.Union([
   }),
   Schema.Struct({
     ...ComposerTarget,
+    action: Schema.Literal("reviewPattern"),
+    kind: Schema.Literals(["preference", "skill", "note"]),
+    examples: Schema.Array(text(280)).check(Schema.isMinLength(2), Schema.isMaxLength(4)),
+  }),
+  Schema.Struct({
+    ...ComposerTarget,
     action: Schema.Literal("enhance"),
     prompt: Instructions,
     sources: text(48000),
@@ -191,6 +199,11 @@ export const SkillStudioResult = Schema.Union([
     id: Revision,
   }),
   Schema.Struct({ action: Schema.Literal("sources"), skills: Schema.Array(ComposerSkill) }),
+  Schema.Struct({
+    action: Schema.Literal("reviewPattern"),
+    instruction: Schema.NullOr(text(360)),
+    reason: text(500),
+  }),
   Schema.Struct({ action: Schema.Literal("enhance"), result: EnhancedPrompt }),
   Schema.Struct({ action: Schema.Literal("draft"), draft: SkillDraft }),
 ]);

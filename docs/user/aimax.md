@@ -22,7 +22,7 @@ The first suggestion works offline. **Refine with Ollama** sends the proposed in
 
 Type “What game strategy should I use here?” Select the suggestion to see the matching words and the instructions. Choose **Use once** to attach it. A check mark means the skill is active. Use the × to exclude it from the current draft. You can also apply a skill manually from the library.
 
-**Auto-boost** is off for each new skill. Enable it to attach that skill when at least two different trigger words match or a multiword trigger matches. Up to three skills can accompany a request. Slash commands skip them. The provider receives the actual instructions as part of your message. To change a preference, edit or delete it under **Skills**.
+**Auto-boost** is off for each new skill. Enable it to attach that skill when at least two different trigger words match or a multiword trigger matches. Up to three skills can accompany a request. Slash commands skip them. The provider receives the actual instructions as part of your message. To change an automatic skill, edit it or turn off **Auto-boost** under **Skills**.
 
 ### Teach a skill from a correction
 
@@ -33,6 +33,23 @@ Local project skills start in **Static** mode. In a saved Codex chat, highlight 
 3. Review the evidence and changes. You can edit the proposal, save it, dismiss it or hide it. **Version history** lets you compare and restore the last 20 instruction versions. Unlock a protected paragraph and save that setting before changing its text.
 
 Your local skill, settings and history stay in this client profile. Learning leaves the matching phrases and Auto-boost setting alone. **Copy to Skill Studio** opens an editable draft of a skill file. Saving the file creates a separate copy. The original stays local.
+
+### Learn across chats
+
+Open **AIMAX → Learning** in a project and turn on **Learn from feedback**. Learning starts off in every project. AIMAX looks for short corrections or specific praise you send after a reply in at least two different chats. It starts with new messages. Opening old conversations, giving no feedback or saying “Be brief today” won’t create a default.
+
+**Invoked skills only** considers feedback after you explicitly use an Assisted skill. You can exclude a skill in its **Learning settings**. Choose **Relevant conversations** to include feedback in other chats in this project. Turn on **Discover skill matches** separately to suggest where a repeated step belongs. You choose the skill when the match is unclear.
+
+For example, ask for shorter answers in two chats. Open **Learning** to inspect the evidence, edit the proposed wording and choose **Save preference**. Turn on **Use approved preferences** to include matching defaults in your messages. Limit a preference to keywords, keep it in this project or make it available to other personalized projects in the same environment. A project preference takes priority over a general one. You can edit or forget either one.
+
+- Ask for a detailed answer to override a brevity preference. You can also remove a preference from one message. Your request, conversation instructions and selected skills take priority.
+- Review a reusable step before adding it to a skill. For a project or personal file, check the draft and save separately in **Skill Studio**. Send a project decision to the **Second Brain** tray for review before saving a note.
+- **Pause learning** clears this chat’s pending examples and keeps approved defaults. **Disable personalization** skips defaults and automatic skill boosts. **Temporary chat** also skips learning and discovery. You can still choose skills manually. Chat history and sync settings stay as configured.
+- **Clear examples** removes the project’s pending feedback. Turning off project learning also clears pending examples. Dismissing a suggestion twice hides that pattern until you reset dismissed suggestions.
+
+**Review limits** starts with free on-device matching. It recognizes a limited set of phrases, mostly in English. Choosing a Codex reviewer switches to manual review. Each review sends up to four feedback excerpts to that model and can use your provider allowance. Choose **After a reply** or **Once a day** to allow automatic reviews while the project is open. The daily cap counts attempts in this project on this client, including interrupted attempts. A zero cap stops reviews while keeping chat available.
+
+Preferences and pending examples stay in this client profile. Approved context travels with your messages and may remain in chat history. Keep sensitive feedback out of learning by pausing first.
 
 ### Use a shorter prompt
 

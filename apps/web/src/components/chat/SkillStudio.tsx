@@ -6,6 +6,8 @@ import {
   type ScopedThreadRef,
   type MessageId,
   type SkillStudioInput,
+  type SkillDocument,
+  type SkillStudioState,
   type SkillStudioResult,
   WS_METHODS,
 } from "@t3tools/contracts";
@@ -14,6 +16,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { connectionAtomRuntime } from "~/connection/runtime";
+import { fileTarget, revokeFileReview } from "./companion/learningStore";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -25,7 +28,12 @@ export type SkillSource = {
   role: "user" | "assistant";
   learn?: boolean;
 };
-export type SkillSeed = { name: string; description: string; instructions: string };
+export type SkillSeed = {
+  name: string;
+  description: string;
+  instructions: string;
+  update?: { skill: SkillDocument; state: SkillStudioState };
+};
 type Open = (source: SkillSource | null, seed?: SkillSeed) => void;
 type Reviewer = {
   model: string;
@@ -124,6 +132,8 @@ export function SkillStudioProvider({
       throw new Error("Reopen the current chat to manage its skills.");
     const result = await run({ environmentId: thread.environmentId, input }, { signal });
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+    if (input.action === "save" && input.version && result.value.action === "save")
+      revokeFileReview(thread.environmentId, fileTarget(input.scope, input.name, input.version));
     return result.value;
   };
   const value =

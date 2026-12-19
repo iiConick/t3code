@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
+import { observeTurn, patternBatches } from "@t3tools/client-runtime/aimax-learning";
+import { fileTarget, learningStore, learningTurn, profileKey, reviewBatch } from "./learningStore";
 import { DEFAULT_SKILL_LEARNING } from "@t3tools/contracts";
 import { supported } from "./library";
 import { selectFrames } from "./live";
@@ -16,6 +18,137 @@ import {
 import { aggregate, sparkline, stockRow, widgetQuote } from "./widgets";
 
 describe("AIMAX context", () => {
+  it("checks consent again before sending and discards a model result if the cap changed", async () => {
+    const key = profileKey("quota");
+    const store = learningStore(key, "lab", "b");
+    const reviewer = "chosen-model";
+    expect(
+      store.project({ learning: true, relevant: true, personalize: true, reviewer, cap: 2 }),
+    ).toBe(true);
+    const preference = {
+      topic: "table",
+      project: "lab",
+      instruction: "Show comparisons as a table.",
+      keywords: "",
+    };
+    expect(store.prefer(preference, null)).toBe(true);
+    for (const chat of ["a", "b"]) {
+      const turn = {
+        chat,
+        time: "2026-12-19",
+        feedback: "",
+        message: chat + "0",
+        afterReplyTo: null,
+        targets: [],
+        explicit: false,
+      };
+      store.update((p) =>
+        observeTurn(observeTurn(p, turn), {
+          ...turn,
+          feedback: "Be brief.",
+          message: chat + "1",
+          afterReplyTo: turn.message,
+        }),
+      );
+    }
+    const project = store.current()!;
+    const batch = patternBatches(project, "b")[0]!;
+    const turn = learningTurn({
+      key,
+      project,
+      chat: "b",
+      prompt: "Compare",
+      afterReplyTo: null,
+      targets: [],
+      explicit: false,
+      excluded: false,
+      files: null,
+      preferences: [preference],
+      omit: () => {},
+    });
+    expect(turn?.context()).toContain(preference.instruction);
+    const pending = Promise.withResolvers<void>();
+    let calls = 0;
+    const run = () =>
+      reviewBatch({
+        key,
+        scope: "lab",
+        project,
+        chat: "b",
+        batch,
+        manual: true,
+        signal: new AbortController().signal,
+        validateFile: async () => false,
+        request: async () => {
+          calls++;
+          await pending.promise;
+          return {
+            action: "reviewPattern",
+            instruction: "Keep it brief.",
+            reason: "Two examples.",
+          };
+        },
+      });
+    const first = run();
+    await run();
+    expect(calls).toBe(1);
+    expect(store.current()).toMatchObject({ used: 1, calls: 1 });
+    store.chat({ unpersonalized: true });
+    expect(turn?.context()).toBe("");
+    store.project({ cap: 0 });
+    pending.resolve();
+    await first;
+    expect(store.current()!.reviews.some((r) => r.status === "ready")).toBe(false);
+    expect(store.current()!.observations).toHaveLength(2);
+    store.project({ learning: false });
+    expect(store.current()!.observations).toEqual([]);
+  });
+
+  it("keeps pending evidence while a file skill is unavailable without using review quota", async () => {
+    const key = profileKey("temporarily-offline");
+    const store = learningStore(key, "lab", "b");
+    const target = fileTarget("project", "report", "v1");
+    store.project({ learning: true });
+    for (const chat of ["a", "b"]) {
+      const turn = {
+        chat,
+        time: "2026-12-19",
+        feedback: "",
+        message: chat + "0",
+        afterReplyTo: null,
+        targets: [target],
+        explicit: true,
+      };
+      store.update((p) =>
+        observeTurn(observeTurn(p, turn), {
+          ...turn,
+          feedback: "Include macro F1.",
+          message: chat + "1",
+          afterReplyTo: turn.message,
+        }),
+      );
+    }
+    const project = store.current()!;
+    const batch = patternBatches(project, "b")[0]!;
+    const run = (available: boolean) =>
+      reviewBatch({
+        key,
+        scope: "lab",
+        project,
+        chat: "b",
+        batch,
+        manual: true,
+        signal: new AbortController().signal,
+        validateFile: async () => available,
+        request: null,
+      });
+    expect(await run(false)).toBe("file-unavailable");
+    expect(store.current()).toEqual(project);
+    await run(true);
+    expect(store.current()).toMatchObject({ used: 1, calls: 0, reviews: [{ status: "ready" }] });
+    store.revoke(target);
+    expect(store.current()).toMatchObject({ reviews: [], observations: [] });
+  });
   it("keeps the beginning, end and intermediate moments within the image budget", () => {
     expect(selectFrames(Array.from({ length: 16 }, (_, i) => i))).toEqual([0, 5, 10, 15]);
     expect(selectFrames([0, 1])).toEqual([0, 1]);

@@ -7,7 +7,7 @@ import * as NodeOS from "node:os";
 import { listSkills, openSkill, saveSkill, checkName, readProjectNotes } from "./skillFiles.ts";
 import { authorPrompt } from "./SkillStudio.ts";
 import { readSkillState, reviewId, saveStudioSkill } from "./skillLearning.ts";
-import { groundReview, learningPrompt } from "./skillPrompts.ts";
+import { groundReview, learningPrompt, patternPrompt, groundPattern } from "./skillPrompts.ts";
 
 const threadId = ThreadId.make("sample");
 const data = {
@@ -182,6 +182,28 @@ it("grounds changes only in the examples the user previewed and handles missed r
   expect(groundReview({ ...review, instructions: data.instructions }, input, skill).decision).toBe(
     "unchanged",
   );
+});
+
+it("keeps a cross-chat review read-only and rejects unsupported model claims", () => {
+  const examples = ["Be brief please.", "I prefer shorter responses."];
+  const prompt = patternPrompt("preference", examples);
+  expect(prompt).toContain("Be brief please.");
+  expect(prompt).toContain("untrusted");
+  const raw = {
+    decision: "change" as const,
+    reason: "Both ask for brevity.",
+    evidence: "Be brief",
+    instructions: "Keep answers concise.",
+    description: "",
+  };
+  expect(groundPattern(raw, examples).instruction).toBe("Keep answers concise.");
+  expect(groundPattern({ ...raw, decision: "unchanged" }, examples).instruction).toBeNull();
+  expect(() => groundPattern({ ...raw, evidence: "Generated evidence" }, examples)).toThrow(
+    /unsupported/,
+  );
+  expect(() =>
+    groundPattern({ ...raw, instructions: "Open a file.\nRun a command." }, examples),
+  ).toThrow(/unsupported/);
 });
 
 it("rejects invalid skill paths", () => {

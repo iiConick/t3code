@@ -78,14 +78,16 @@ export default function SkillStudioDialog({
   const [page, setPage] = useState<"library" | "create" | "edit" | "saved">(
     seed ? "edit" : source && !source.learn ? "create" : "library",
   );
-  const [state, setState] = useState(initialState);
-  const [learning, setLearning] = useState<SkillLearning>(DEFAULT_SKILL_LEARNING);
+  const [state, setState] = useState(seed?.update?.state ?? initialState);
+  const [learning, setLearning] = useState<SkillLearning>(
+    seed?.update?.state.learning ?? DEFAULT_SKILL_LEARNING,
+  );
   const [panel, setPanel] = useState<"learn" | "history" | null>(null);
   const [items, setItems] = useState<readonly SkillSummary[] | null>(null);
   const [search, setSearch] = useState("");
-  const [original, setOriginal] = useState<SkillDocument | null>(null);
+  const [original, setOriginal] = useState<SkillDocument | null>(seed?.update?.skill ?? null);
   const [name, setName] = useState(seed?.name ?? "");
-  const [scope, setScope] = useState<SkillScope>("project");
+  const [scope, setScope] = useState<SkillScope>(seed?.update?.skill.scope ?? "project");
   const [draft, setDraft] = useState<SkillDraft>(
     seed ? { description: seed.description, instructions: seed.instructions } : empty,
   );
@@ -137,7 +139,6 @@ export default function SkillStudioDialog({
     try {
       const result = await request(input, control.signal);
       if (control.signal.aborted) return;
-      if (result.action === "list") return;
       if (result.action === "draft") {
         if (page === "edit") setUndo(draft);
         setDraft(result.draft);
@@ -170,17 +171,16 @@ export default function SkillStudioDialog({
           setPage("edit");
         }
       }
-      scroll.current?.scrollTo(0, 0);
+      if (result.action !== "list") scroll.current?.scrollTo(0, 0);
     } catch (e) {
       if (!control.signal.aborted)
         setError(
           e instanceof Error ? e.message : gt`Could not reach the skill manager. Try again.`,
         );
-    } finally {
-      if (current.current === control) {
-        current.current = null;
-        setBusy(null);
-      }
+    }
+    if (current.current === control) {
+      current.current = null;
+      setBusy(null);
     }
   }
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancel the pending server request when its thread closes.

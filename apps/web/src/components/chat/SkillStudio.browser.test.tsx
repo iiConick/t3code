@@ -116,6 +116,69 @@ it("reviews a local AIMAX skill only on request and saves edited instructions lo
   expect(JSON.stringify(saves)).not.toContain(answer);
 });
 
+it("keeps a proposed cross-chat update as an editable draft until a separate file save", async () => {
+  const skill: SkillDocument = {
+    name: "study",
+    scope: "project",
+    description: "Assess model performance.",
+    revision: "source-revision",
+    instructions: "Never guess the dataset.",
+  };
+  const state: SkillStudioState = {
+    version: "reviewed-version",
+    learning: { ...DEFAULT_SKILL_LEARNING, mode: "assisted", locked: [skill.instructions] },
+    history: [],
+    hidden: 0,
+  };
+  const instructions = skill.instructions + "\n\nInclude macro F1.";
+  const seed = {
+    name: skill.name,
+    description: skill.description,
+    instructions,
+    update: { skill, state },
+  };
+  const writes: SkillStudioInput[] = [];
+  const request: Request = async (input) => {
+    if (input.action !== "save") throw new Error(input.action);
+    writes.push(input);
+    return {
+      action: "save",
+      skill: { ...skill, instructions: input.instructions },
+      state,
+      refreshed: true,
+    };
+  };
+  await using _screen = await render(
+    <SkillStudioDialog
+      project="Study"
+      model={null}
+      threadId={ThreadId.make("lab")}
+      source={null}
+      seed={seed}
+      writable
+      request={request}
+      insert={() => false}
+      close={() => {}}
+    />,
+  );
+  await expect.element(box("Instructions")).toHaveValue(instructions);
+  await box("Instructions").fill(instructions + " Add a confusion matrix.");
+  expect(writes).toEqual([]);
+  await button("Save changes").click();
+  await expect.element(button("Done")).toBeVisible();
+  expect(writes).toMatchObject([
+    {
+      action: "save",
+      scope: "project",
+      name: skill.name,
+      revision: skill.revision,
+      version: state.version,
+      learning: state.learning,
+      instructions: instructions + " Add a confusion matrix.",
+    },
+  ]);
+});
+
 it("only reviews visible excerpts, saves with approval and compares history before restoring", async () => {
   const initial: SkillDocument = {
     name: "review-paper",
@@ -248,6 +311,7 @@ it("reviews agent output before writing, preserves manual changes and ignores la
     switch (input.action) {
       case "preview":
       case "review":
+      case "reviewPattern":
       case "reviewLocal":
       case "version":
       case "sources":

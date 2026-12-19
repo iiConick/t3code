@@ -1,6 +1,6 @@
 import { withPinnedContext } from "./projectBrain.logic";
 import * as Equal from "effect/Equal";
-import { skillContext } from "./companion/skills";
+import { skillContext, selectedLearning } from "./companion/skills";
 import { screenForTurn } from "./companion/live";
 import { type M, useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -1055,6 +1055,7 @@ export function useComposerSend(input: ComposerSendInput) {
       multipleModelSelections === null &&
       !promptAtSend.trimStart().startsWith("/");
     const skills = includeCompanion ? skillContext(routeThreadKey, promptAtSend) : "";
+    const learning = includeCompanion ? selectedLearning(routeThreadKey, promptAtSend) : undefined;
     const screen = includeCompanion
       ? screenForTurn(routeThreadKey, sendSnapshot.attachments.length)
       : null;
@@ -1222,15 +1223,22 @@ export function useComposerSend(input: ComposerSendInput) {
     );
     const messageIdForSend = newMessageId();
     const messageCreatedAt = new Date().toISOString();
-    const outgoingMessageText = formatOutgoingPrompt({
-      provider: ctxSelectedProvider,
-      model: ctxSelectedModel,
-      models: ctxSelectedProviderModels,
-      effort: ctxSelectedPromptEffort,
-      text: [messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT, skills, screen?.text]
-        .filter(Boolean)
-        .join("\n\n"),
-    });
+    const formatMessage = (preferences: string) =>
+      formatOutgoingPrompt({
+        provider: ctxSelectedProvider,
+        model: ctxSelectedModel,
+        models: ctxSelectedProviderModels,
+        effort: ctxSelectedPromptEffort,
+        text: [
+          messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+          skills,
+          preferences,
+          screen?.text,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      });
+    const outgoingMessageText = formatMessage(learning?.context() ?? "");
     if (
       isCurrentRouteThread() &&
       composerRef.current?.validateProviderInput(outgoingMessageText) === false
@@ -1735,7 +1743,8 @@ export function useComposerSend(input: ComposerSendInput) {
             role: "user",
             attachments: turnAttachmentsResult.value,
             ...withMessageContext({
-              text: outgoingMessageText,
+              // A project or chat opt-out during an upload must win over the earlier snapshot.
+              text: learning ? formatMessage(learning.context()) : outgoingMessageText,
               context: buildOutgoingMessageContext(
                 boundAttachmentIds(turnAttachmentsResult.value, composerAttachmentsSnapshot),
               ),
@@ -1780,6 +1789,21 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
+        if (!shouldQueueBehindActiveRun && phase !== "running" && freshArm === undefined) {
+          // A request with an attachment may receive feedback, but it isn't itself feedback.
+          learning?.sent(
+            messageIdForSend,
+            !replyTo &&
+              !screen &&
+              !composerAttachmentsSnapshot.length &&
+              !composerFilesSnapshot.length &&
+              !composerTerminalContextsSnapshot.length &&
+              !composerPreviewAnnotationsSnapshot.length &&
+              !composerReviewCommentsSnapshot.length &&
+              !composerThreadContextsSnapshot.length &&
+              !composerEnvironmentContextsSnapshot.length,
+          );
+        }
         if (isSkillReloadCommand(trimmed)) {
           void refreshProviders({
             environmentId,
