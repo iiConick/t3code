@@ -206,7 +206,7 @@ function EnhanceDialog({
       }}
     >
       <DialogPopup
-        className="max-h-[min(88dvh,740px)] max-w-[610px] overflow-hidden"
+        className="max-h-[min(88dvh,760px)] max-w-[790px] overflow-hidden"
         onKeyDown={(e) => e.stopPropagation()}
       >
         <div className="shrink-0 border-b px-5 py-4 pr-12">
@@ -214,95 +214,102 @@ function EnhanceDialog({
           <DialogDescription>{gt`Review and edit the revision. Nothing sends until you choose Send in chat.`}</DialogDescription>
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4">
-          <div className="space-y-1.5">
-            <p className="text-xs font-medium text-muted-foreground">{gt`Original`}</p>
-            <p className={textStyle + " max-h-28 overflow-y-auto"}>{original}</p>
-          </div>
-          {sources.length > 0 ? (
-            <div className="space-y-1">
-              {model ? (
-                <p
-                  className={hintStyle}
-                >{gt`Choose which excerpts the editor can use. Your chat context stays the same.`}</p>
-              ) : null}
-              <SourceList
-                sources={sources.map(({ label, text }) => ({ label, text }))}
-                selection={
-                  model
-                    ? {
-                        excluded,
-                        disabled: pending || generated !== null || loading,
-                        toggle: (label) =>
-                          setExcluded(
-                            excluded.includes(label)
-                              ? excluded.filter((item) => item !== label)
-                              : [...excluded, label],
-                          ),
-                      }
-                    : undefined
-                }
-              />
-            </div>
-          ) : null}
-          {files.length > 0 ? (
-            <div className={hintStyle}>
-              <p>{gt`Only attachment names go to the editor. Original files stay attached.`}</p>
-              <p className="mt-1 wrap-anywhere">{files.map((f) => f.name).join(", ")}</p>
-            </div>
-          ) : null}
-          {model ? (
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
-              <div className="min-w-40 flex-1">
-                <span className="break-all font-mono text-xs">Codex · {model.model}</span>
-                <p
-                  className={hintStyle}
-                >{gt`Generate a revision using the text above and your model allowance.`}</p>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={
-                  stale ||
-                  loading ||
-                  pending ||
-                  tooLong ||
-                  revised !== (generated?.prompt ?? original)
-                }
-                onClick={enhance}
-              >
-                {pending || loading ? (
-                  <LoaderCircleIcon className="animate-spin" />
-                ) : (
-                  <PencilLineIcon />
-                )}
-                {gt`Generate revision`}
-              </Button>
-            </div>
-          ) : (
+          {!model ? (
             <p
               className={hintStyle}
             >{gt`Edit the draft below. Enable a Codex model in this project for AI revisions.`}</p>
-          )}
-          {tooLong ? (
-            <p className="text-sm text-destructive">{gt`Reduce the selected context before generating a revision.`}</p>
           ) : null}
-          {question ? (
-            <div className="space-y-1 rounded-lg bg-muted/40 p-3 text-sm">
-              <p className="font-medium">{gt`Consider clarifying`}</p>
-              <p className={textStyle}>{question}</p>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <p className="text-sm font-medium">{gt`Original`}</p>
+              <p className="max-h-28 select-text overflow-y-auto rounded-lg border bg-muted/40 px-3 py-1.5 text-sm leading-5 whitespace-pre-wrap wrap-anywhere md:max-h-48 md:flex-1 md:basis-0">
+                {original}
+              </p>
             </div>
-          ) : null}
-          <label className="grid gap-1.5 text-sm font-medium">
-            {gt({ context: "edited prompt" })`Revision`}
-            <Textarea
-              rows={6}
-              maxLength={48000}
-              readOnly={pending}
-              value={revised}
-              onChange={(e) => setRevised(e.target.value)}
-            />
-          </label>
+            <div className="space-y-4 empty:hidden md:order-last md:col-span-2">
+              {sources.length > 0 ? (
+                <div className="space-y-1">
+                  {model ? (
+                    <p
+                      className={hintStyle}
+                    >{gt`Choose which excerpts the editor can use. Your chat context stays the same.`}</p>
+                  ) : null}
+                  <SourceList
+                    sources={sources.map(({ label, text }) => ({ label, text }))}
+                    selection={
+                      model
+                        ? {
+                            excluded,
+                            disabled: pending || generated !== null || loading,
+                            toggle: (label) =>
+                              setExcluded(
+                                excluded.includes(label)
+                                  ? excluded.filter((item) => item !== label)
+                                  : [...excluded, label],
+                              ),
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
+              ) : null}
+              {files.length > 0 ? (
+                <div className={hintStyle}>
+                  <p>{gt`Only attachment names go to the editor. Original files stay attached.`}</p>
+                  <p className="mt-1 wrap-anywhere">{files.map((f) => f.name).join(", ")}</p>
+                </div>
+              ) : null}
+              {model ? (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+                  <div className="min-w-40 flex-1">
+                    <span className="break-all font-mono text-xs">Codex · {model.model}</span>
+                    <p
+                      className={hintStyle}
+                    >{gt`Generate a revision using the text above and your model allowance.`}</p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={
+                      stale ||
+                      loading ||
+                      pending ||
+                      tooLong ||
+                      revised !== (generated?.prompt ?? original)
+                    }
+                    onClick={enhance}
+                  >
+                    {pending || loading ? (
+                      <LoaderCircleIcon className="animate-spin" />
+                    ) : (
+                      <PencilLineIcon />
+                    )}
+                    {gt`Generate revision`}
+                  </Button>
+                </div>
+              ) : null}
+              {tooLong ? (
+                <p className="text-sm text-destructive">{gt`Reduce the selected context before generating a revision.`}</p>
+              ) : null}
+              {question ? (
+                <div className="space-y-1 rounded-lg bg-muted/40 p-3 text-sm">
+                  <p className="font-medium">{gt`Consider clarifying`}</p>
+                  <p className={textStyle}>{question}</p>
+                </div>
+              ) : null}
+            </div>
+            <label className="flex min-w-0 flex-col gap-1.5 text-sm">
+              <span className="font-medium">{gt({ context: "edited prompt" })`Revision`}</span>
+              <Textarea
+                rows={6}
+                maxLength={48000}
+                readOnly={pending}
+                value={revised}
+                onChange={(e) => setRevised(e.target.value)}
+              />
+            </label>
+          </div>
           {generated && revised === original && !question ? (
             <p className={hintStyle}>{gt`Your prompt is already clear.`}</p>
           ) : null}
