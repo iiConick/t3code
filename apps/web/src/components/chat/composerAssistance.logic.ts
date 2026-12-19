@@ -1,6 +1,9 @@
 import type { ClarificationStyle, ServerProviderSkill } from "@t3tools/contracts";
 import { collectComposerInlineTokens } from "@t3tools/shared/composerInlineTokens";
-import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import {
+  collectComposerContextReferences,
+  replaceComposerContextReferences,
+} from "@t3tools/shared/composerContextReferences";
 
 export function draftSkills(prompt: string, catalog: readonly ServerProviderSkill[]) {
   if (!prompt.includes("$")) return [];
@@ -40,6 +43,26 @@ export function removeSkillMention(prompt: string, skill: ReturnType<typeof draf
   return text;
 }
 
+// The editor needs chip labels, never local attachment, thread or terminal identifiers.
+export function editablePrompt(prompt: string) {
+  const markers = new Map<string, string>();
+  let index = 0;
+  const text = replaceComposerContextReferences(prompt, ({ label, source }) => {
+    const name = label.replace(/[⟦⟧]/g, "");
+    let marker;
+    do {
+      marker = `⟦${++index} · ${name}⟧`;
+    } while (prompt.includes(marker));
+    markers.set(marker, source);
+    return marker;
+  });
+  return {
+    text,
+    restore: (revision: string) =>
+      revision.replace(/⟦\d+ · [^⟦⟧]*⟧/g, (marker) => markers.get(marker) ?? marker),
+  };
+}
+
 function references(text: string) {
   // A trailing space confirms mentions at the end of a draft, as the editor does on send.
   const tokens = collectComposerInlineTokens(text + " ");
@@ -67,7 +90,7 @@ export function datasetNames(names: readonly string[]) {
 export function savedFormat(prompt: string, instructions: readonly string[]) {
   if (
     /\b(only|instead|without|except|today|avoid|never|no|not|skip|list|paragraph|table|csv|json|format|bullet|chart|prose|plain text)\b/i.test(
-      prompt,
+      replaceComposerContextReferences(prompt, () => " "),
     )
   )
     return null;
@@ -96,7 +119,10 @@ export function composerHint(
   style: ClarificationStyle,
   context: readonly string[] = [],
 ) {
-  const text = prompt.trim().toLowerCase();
+  // Attaching a dataset adds its name to the draft. That alone is not a choice of dataset.
+  const text = replaceComposerContextReferences(prompt, () => " ")
+    .trim()
+    .toLowerCase();
   if (!text || text.startsWith("/") || style === "manual") return null;
   const datasets = datasetNames(names);
   if (

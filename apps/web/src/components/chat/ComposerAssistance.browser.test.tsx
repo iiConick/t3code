@@ -22,7 +22,10 @@ const files = [
   { id: "f1", name: "old.csv" },
   { id: "f2", name: "new.csv" },
 ];
-const prompt = "$classify Run my usual analysis on @report.md but accuracy only today.";
+const requestText = "$classify Run my usual analysis on @report.md but accuracy only today.";
+const chips = " [old.csv](t3-context://v1/file/file_f1) [new.csv](t3-context://v1/file/file_f2)";
+const labels = " ⟦1 · old.csv⟧ ⟦2 · new.csv⟧";
+const prompt = requestText + chips;
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const revision = page.getByRole("textbox", { name: "Revision", exact: true });
 type Request = NonNullable<ComponentProps<typeof ComposerAssistanceView>["request"]>;
@@ -117,7 +120,7 @@ it("uses only previewed context, preserves references and leaves the draft alone
         }
         return {
           action: "enhance",
-          result: { prompt: revised, question: "Which dataset should I use?" },
+          result: { prompt: revised + labels, question: "Which dataset should I use?" },
         };
       }}
     />,
@@ -134,7 +137,7 @@ it("uses only previewed context, preserves references and leaves the draft alone
   await button("Generate revision").click();
   expect(calls.at(-1)).toMatchObject({
     action: "enhance",
-    prompt,
+    prompt: requestText + labels,
     sources: "Attachment name: old.csv\n\nAttachment name: new.csv",
   });
   await button("Keep original").click();
@@ -146,20 +149,20 @@ it("uses only previewed context, preserves references and leaves the draft alone
   await expect.element(draft).toHaveTextContent(prompt);
   await open();
   await button("Generate revision").click();
-  await expect.element(revision).toHaveValue(revised);
+  await expect.element(revision).toHaveValue(revised + labels);
   expect(calls.at(-1)).toMatchObject({
     action: "enhance",
-    prompt,
+    prompt: requestText + labels,
     clarification: "independent",
     sources:
       "$classify\nReport macro F1 as a table.\n\nAttachment name: old.csv\n\nAttachment name: new.csv",
   });
   await expect.element(page.getByText("Which dataset should I use?")).toBeVisible();
-  await revision.fill("Lost references");
+  await revision.fill(revised);
   await expect.element(button("Use revision")).toBeDisabled();
-  await revision.fill(revised + " Use new.csv.");
+  await revision.fill(revised + labels + " Use new.csv.");
   await button("Use revision").click();
-  await expect.element(draft).toHaveTextContent(revised + " Use new.csv.");
+  await expect.element(draft).toHaveTextContent(revised + chips + " Use new.csv.");
   await button("Undo").click();
   await expect.element(draft).toHaveTextContent(prompt);
 });

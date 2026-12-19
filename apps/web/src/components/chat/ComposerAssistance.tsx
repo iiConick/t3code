@@ -36,6 +36,7 @@ import {
   composerHint,
   datasetNames,
   draftSkills,
+  editablePrompt,
   preservesComposerReferences,
   removeSkillMention,
   savedFormat,
@@ -139,7 +140,8 @@ function EnhanceDialog({
   apply: (before: string, next: string) => boolean;
 }) {
   const gt = useGT();
-  const [original] = useState(prompt);
+  const [snapshot] = useState(() => ({ raw: prompt, ...editablePrompt(prompt) }));
+  const original = snapshot.text;
   const [excluded, setExcluded] = useState<readonly string[]>([]);
   const [revised, setRevised] = useState(original);
   const [question, setQuestion] = useState("");
@@ -162,8 +164,10 @@ function EnhanceDialog({
     model?.model,
     files.map((file) => file.id),
   ]);
-  const stale = original !== prompt || (generated !== null && generated.signature !== signature);
-  const valid = preservesComposerReferences(original, revised);
+  const stale =
+    snapshot.raw !== prompt || (generated !== null && generated.signature !== signature);
+  const restored = snapshot.restore(revised);
+  const valid = restored.length <= 48000 && preservesComposerReferences(snapshot.raw, restored);
   const tooLong = context.length > 48000;
   async function enhance() {
     if (!request || !model || active.current || stale || tooLong || loading) return;
@@ -329,7 +333,7 @@ function EnhanceDialog({
             type="button"
             disabled={stale || !valid || pending || !revised.trim() || revised === original}
             onClick={() => {
-              if (apply(original, revised)) close();
+              if (apply(snapshot.raw, restored)) close();
               else setError(gt`The draft changed. Reopen the editor to use the latest text.`);
             }}
           >

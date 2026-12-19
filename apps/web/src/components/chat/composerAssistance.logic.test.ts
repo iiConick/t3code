@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import {
   composerHint,
   draftSkills,
+  editablePrompt,
   preservesComposerReferences,
   removeSkillMention,
   savedFormat,
@@ -37,6 +38,7 @@ it("respects clarification style and never surfaces a table default over today's
   expect(composerHint("Review this proposal as a table", [], "collaborative")).toBeNull();
   const format = "Report results in a Markdown table.";
   expect(savedFormat("Run my usual analysis.", [format])).toBe(format);
+  expect(savedFormat("Analyze [data.csv](t3-context://v1/file/f1)", [format])).toBe(format);
   expect(savedFormat("Accuracy only today.", [format])).toBeNull();
   expect(savedFormat("Run my usual analysis.", ["Use a table if asked."])).toBeNull();
 });
@@ -51,6 +53,17 @@ it("matches explicit, enabled, unambiguous skills and removes just their occurre
   expect(matches).toHaveLength(1);
   expect(removeSkillMention(text, matches[0]!)).toBe("Analyze @data.csv using ");
   expect(draftSkills("$50 and $unknown", [s])).toHaveLength(0);
+});
+
+it("keeps chip identities local even for repeated labels and literal marker text", () => {
+  const first = "[data.csv](t3-context://v1/file/f1)";
+  const second = "[data.csv](t3-context://v1/file/f2)";
+  const source = "Keep ⟦1 · data.csv⟧ " + first + " and " + second;
+  const preview = editablePrompt(source);
+  expect(preview.text).toBe("Keep ⟦1 · data.csv⟧ ⟦2 · data.csv⟧ and ⟦3 · data.csv⟧");
+  expect(preview.restore(preview.text + " today")).toBe(source + " today");
+  const swapped = preview.restore("Keep ⟦1 · data.csv⟧ ⟦3 · data.csv⟧ and ⟦2 · data.csv⟧");
+  expect(preservesComposerReferences(source, swapped)).toBe(false);
 });
 
 it("rejects lost or injected references, links and command conversions", () => {
