@@ -8,12 +8,13 @@ import {
 import { useGT } from "gt-react";
 import { AppsSelection } from "../studio/AppsSelection";
 import type { SkillSelection } from "./companion/skills";
-import { useSkillStudio } from "./SkillStudio";
+import { useCanReviewSkill, useSkillStudio } from "./SkillStudio";
 import { useCaptureContext } from "./ProjectBrain";
 import {
   ListPlusIcon,
   BookPlusIcon,
   HighlighterIcon,
+  BookOpenCheckIcon,
   MessagesSquareIcon,
   QuoteIcon,
   Volume2Icon,
@@ -72,6 +73,7 @@ export function AssistantSelectionToolbar({
     sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
   const openSkills = useSkillStudio(true);
+  const canReview = useCanReviewSkill();
   const capture = useCaptureContext();
   const toolbarRef = useRef<HTMLDivElement>(null);
   const citeButtonRef = useRef<HTMLButtonElement>(null);
@@ -370,6 +372,26 @@ export function AssistantSelectionToolbar({
         >
           <BookPlusIcon aria-hidden="true" />
           {aimax ? gt`Skill Studio` : gt`Create skill`}
+        </Button>
+      ) : null}
+      {openSkills && canReview ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            openSkills({
+              messageId,
+              text: skill.text,
+              role: prompt ? "user" : "assistant",
+              learn: true,
+            });
+            view.getSelection()?.removeAllRanges();
+            dismiss();
+          }}
+        >
+          <BookOpenCheckIcon aria-hidden="true" />
+          {gt`Learn from this`}
         </Button>
       ) : null}
       {openSkills || capture ? (

@@ -568,6 +568,8 @@ export const CodexDriver: ProviderDriver<
       textGeneration,
       skillHomePath: homeLayout.sharedHomePath,
       draftSkill: textGeneration.draftSkill,
+      reviewSkill: textGeneration.reviewSkill,
+      enhancePrompt: textGeneration.enhancePrompt,
       reviewBrain: textGeneration.reviewBrain,
       investigatesCheckout: true,
     } satisfies ProviderInstance;

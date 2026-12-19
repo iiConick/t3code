@@ -1,36 +1,37 @@
 import { createContext, lazy, Suspense, use, useState, type ReactNode } from "react";
 import { BookOpenIcon, BookPlusIcon } from "lucide-react";
 import { useGT } from "gt-react";
-import {
-  AuthOrchestrationReadScope,
-  AuthProvidersManageScope,
-  AuthFilesystemWriteScope,
-  AuthFilesystemReadScope,
-  AuthOrchestrationOperateScope,
-  type ScopedThreadRef,
-  type MessageId,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { type ScopedThreadRef, type MessageId, WS_METHODS } from "@t3tools/contracts";
 import {
   createEnvironmentRpcCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { connectionAtomRuntime } from "~/connection/runtime";
-import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const Dialog = lazy(() => import("./SkillStudioDialog"));
-export type SkillSource = { text: string; messageId: MessageId; role: "user" | "assistant" };
+export type SkillSource = {
+  text: string;
+  messageId: MessageId;
+  role: "user" | "assistant";
+  learn?: boolean;
+};
 export type SkillSeed = { name: string; description: string; instructions: string };
 type Open = (source: SkillSource | null, seed?: SkillSeed) => void;
-const OpenSkillStudio = createContext<{ open: Open; writable: boolean } | null>(null);
+const OpenSkillStudio = createContext<{ open: Open; writable: boolean; canReview: boolean } | null>(
+  null,
+);
+export function useCanReviewSkill() {
+  return use(OpenSkillStudio)?.canReview ?? false;
+}
 export function useSkillStudio(requireWrite = false) {
   const value = use(OpenSkillStudio);
   return value && (!requireWrite || value.writable) ? value.open : null;
 }
-const studioCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+export const studioCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "environment-data:skill-studio",
   tag: WS_METHODS.skillStudio,
 });
@@ -92,23 +93,21 @@ export function SkillStudioProvider({
   insert: (text: string) => boolean;
 }) {
   const env = thread?.environmentId ?? null;
-  const readChat = useEnvironmentScope(env, AuthOrchestrationReadScope);
-  const manage = useEnvironmentScope(env, AuthProvidersManageScope);
-  const read = useEnvironmentScope(env, AuthFilesystemReadScope);
-  const write = useEnvironmentScope(env, AuthFilesystemWriteScope);
-  const operate = useEnvironmentScope(env, AuthOrchestrationOperateScope);
+  const read = useAtomValue(studioCommand.permissionAtom(env, { action: "list" }));
+  const write = useAtomValue(studioCommand.permissionAtom(env, { action: "save" }));
   const [session, setSession] = useState<{
     thread: ScopedThreadRef;
     source: SkillSource | null;
     seed: SkillSeed | null;
   } | null>(null);
   const run = useAtomCommand(studioCommand, { reportFailure: false });
-  const allowed = readChat && manage && read && operate && thread !== null;
+  const allowed = read && thread !== null;
   const threadId = thread?.threadId;
   const value =
     allowed && env && threadId
       ? {
           writable: write,
+          canReview: write && Boolean(model),
           open: (source: SkillSource | null, seed?: SkillSeed) =>
             setSession({ thread: { environmentId: env, threadId }, source, seed: seed ?? null }),
         }

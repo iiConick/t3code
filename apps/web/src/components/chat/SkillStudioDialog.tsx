@@ -14,7 +14,16 @@ import {
   FilePenLineIcon,
   Undo2Icon,
   UserIcon,
+  BookOpenCheckIcon,
+  HistoryIcon,
 } from "lucide-react";
+import {
+  DEFAULT_SKILL_LEARNING,
+  type SkillLearning,
+  type SkillStudioState,
+} from "@t3tools/contracts";
+import { SkillLearningControls } from "./SkillLearningControls";
+import { SkillReviewPanel } from "./SkillReviewPanel";
 import type {
   SkillDocument,
   SkillDraft,
@@ -43,6 +52,12 @@ type Props = {
   insert: (text: string) => boolean;
 };
 const empty: SkillDraft = { description: "", instructions: "" };
+const initialState: SkillStudioState = {
+  version: "",
+  learning: DEFAULT_SKILL_LEARNING,
+  hidden: 0,
+  history: [],
+};
 const field = "flex min-w-0 flex-col gap-1.5 text-sm font-medium";
 const hint = "text-xs leading-relaxed text-muted-foreground font-normal";
 const scopePath = { project: ".agents/skills/", personal: "$CODEX_HOME/skills/" };
@@ -61,8 +76,11 @@ export default function SkillStudioDialog({
   const [source, setSource] = useState(initialSource);
   const gt = useGT();
   const [page, setPage] = useState<"library" | "create" | "edit" | "saved">(
-    seed ? "edit" : source ? "create" : "library",
+    seed ? "edit" : source && !source.learn ? "create" : "library",
   );
+  const [state, setState] = useState(initialState);
+  const [learning, setLearning] = useState<SkillLearning>(DEFAULT_SKILL_LEARNING);
+  const [panel, setPanel] = useState<"learn" | "history" | null>(null);
   const [items, setItems] = useState<readonly SkillSummary[] | null>(null);
   const [search, setSearch] = useState("");
   const [original, setOriginal] = useState<SkillDocument | null>(null);
@@ -103,13 +121,14 @@ export default function SkillStudioDialog({
   const tooLong = (source?.text.length ?? 0) > 48000;
   const changed =
     !original ||
+    JSON.stringify(learning) !== JSON.stringify(state.learning) ||
     draft.instructions !== original.instructions ||
     draft.description !== original.description;
   const dirty =
     page === "edit" ? changed || Boolean(guidance) : page === "create" && Boolean(name || guidance);
   const location = scopePath[scope] + (slug || "…") + "/SKILL.md";
 
-  async function run(input: SkillStudioInput) {
+  async function run(input: SkillStudioInput, afterSave?: "learn" | "stay") {
     if (current.current) return;
     const control = new AbortController();
     current.current = control;
@@ -125,8 +144,11 @@ export default function SkillStudioDialog({
         setRefining(false);
         setGuidance("");
         setPage("edit");
-      } else {
+      } else if (result.action === "open" || result.action === "save") {
         const skill = result.skill;
+        const loaded = result.state ?? initialState;
+        setState(loaded);
+        setLearning(loaded.learning);
         setOriginal(skill);
         setName(skill.name);
         setScope(skill.scope);
@@ -136,11 +158,14 @@ export default function SkillStudioDialog({
         setCopied(false);
         if (result.action === "save") {
           setItems(null);
-          setSource(null);
+          setPanel(afterSave === "learn" ? "learn" : null);
+          if (afterSave !== "learn") setSource(null);
+          setRefining(false);
           setRefreshed(result.refreshed);
-          setPage("saved");
+          setPage(afterSave ? "edit" : "saved");
         } else {
-          setRefining(Boolean(source && model));
+          setPanel(source?.learn && loaded.learning.mode === "assisted" && model ? "learn" : null);
+          setRefining(Boolean(source && !source.learn && model));
           setIncludeChat(Boolean(source));
           setPage("edit");
         }
@@ -205,6 +230,9 @@ export default function SkillStudioDialog({
     setError("");
     setSearch("");
     setOriginal(null);
+    setState(initialState);
+    setLearning(DEFAULT_SKILL_LEARNING);
+    setPanel(null);
     setDraft(empty);
     setUndo(null);
     setName("");
@@ -217,6 +245,33 @@ export default function SkillStudioDialog({
   function insertIntoChat(skillName: string, asText = false) {
     if (insert(asText ? draft.instructions + "\n" : "$" + skillName + " ")) close();
     else setError(gt`The composer is busy. Try again once it is ready.`);
+  }
+  function save(value: SkillDraft, after?: "learn" | "stay", hide?: string | null) {
+    void run(
+      {
+        action: "save",
+        threadId,
+        name: slug,
+        scope,
+        description: value.description,
+        instructions: value.instructions,
+        revision: original?.revision ?? null,
+        version: state.version,
+        learning,
+        ...(hide !== undefined ? { hide } : {}),
+      },
+      after,
+    );
+  }
+  function learnFromSource() {
+    if (!source) return;
+    setSource({ ...source, learn: true });
+    leave("library");
+  }
+  function closePanel() {
+    setPanel(null);
+    setError("");
+    scroll.current?.scrollTo(0, 0);
   }
   function generate() {
     void run({
@@ -245,15 +300,19 @@ export default function SkillStudioDialog({
       .includes(search.trim().toLowerCase()),
   );
   const heading =
-    page === "library"
-      ? gt`My skills`
-      : page === "create"
-        ? gt`Create skill`
-        : page === "saved"
-          ? gt`Skill saved`
-          : original
-            ? gt`Edit skill`
-            : gt`Review skill`;
+    panel === "learn"
+      ? gt`Learn from this`
+      : panel === "history"
+        ? gt`Version history`
+        : page === "library"
+          ? gt`My skills`
+          : page === "create"
+            ? gt`Create skill`
+            : page === "saved"
+              ? gt`Skill saved`
+              : original
+                ? gt`Edit skill`
+                : gt`Review skill`;
   const canGenerate =
     model &&
     valid &&
@@ -368,7 +427,25 @@ export default function SkillStudioDialog({
           ref={scroll}
           className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"
         >
-          {page === "library" ? (
+          {panel && original && writable ? (
+            <SkillReviewPanel
+              skill={original}
+              state={state}
+              model={model}
+              source={panel === "learn" ? source : null}
+              threadId={threadId}
+              request={request}
+              saving={!!busy}
+              edit={(value) => {
+                setUndo(draft);
+                setDraft(value);
+                setSource(null);
+                closePanel();
+              }}
+              save={(value, hiddenId) => save(value, hiddenId ? "stay" : undefined, hiddenId)}
+              back={closePanel}
+            />
+          ) : page === "library" ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="min-w-36 flex-1">
@@ -384,6 +461,7 @@ export default function SkillStudioDialog({
                   <Button
                     disabled={busy !== null}
                     onClick={() => {
+                      if (source?.learn) setSource({ ...source, learn: false });
                       setPage("create");
                       setError("");
                     }}
@@ -394,9 +472,11 @@ export default function SkillStudioDialog({
                 ) : null}
               </div>
               {source && model ? (
-                <p
-                  className={hint}
-                >{gt`Choose a skill to refine with this selection, or create a new one.`}</p>
+                <p className={hint}>
+                  {source.learn
+                    ? gt`Choose the skill to learn from this message. You can review the example before starting.`
+                    : gt`Choose a skill to refine with this selection, or create a new one.`}
+                </p>
               ) : null}
               {busy ? (
                 <div role="status" className="flex items-center gap-2 text-sm">
@@ -517,9 +597,15 @@ export default function SkillStudioDialog({
                       <Button
                         size="xs"
                         className="ml-auto"
-                        variant="ghost-muted"
-                        onClick={() => leave("library")}
+                        variant="outline"
+                        onClick={learnFromSource}
                       >
+                        <BookOpenCheckIcon />
+                        {gt`Learn from this`}
+                      </Button>
+                    ) : null}
+                    {page === "create" && model ? (
+                      <Button size="xs" variant="ghost-muted" onClick={() => leave("library")}>
                         {gt`Update existing skill`}
                         <ChevronRightIcon />
                       </Button>
@@ -571,6 +657,27 @@ export default function SkillStudioDialog({
               </p>
               {page === "edit" ? (
                 <>
+                  {source?.learn && model && original ? (
+                    <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                      <p className={hint}>
+                        {learning.mode === "assisted"
+                          ? gt`Review a proposed edit from a message you select. You approve every change.`
+                          : gt`Enable Assisted learning to review this message. Your skill text stays unchanged until you approve a suggestion.`}
+                      </p>
+                      {learning.mode !== "assisted" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setLearning({ ...learning, mode: "assisted" })}
+                        >{gt`Enable Assisted learning`}</Button>
+                      ) : !changed ? (
+                        <Button size="sm" variant="outline" onClick={() => setPanel("learn")}>
+                          <BookOpenCheckIcon />
+                          {gt`Learn from this`}
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <label className={field}>
                     {gt`When to use it`}
                     <Textarea
@@ -594,6 +701,12 @@ export default function SkillStudioDialog({
                     />
                   </label>
                   <div className="flex flex-wrap items-center gap-2">
+                    {original && !changed && !refining && state.history.length > 0 ? (
+                      <Button variant="outline" size="sm" onClick={() => setPanel("history")}>
+                        <HistoryIcon />
+                        {gt`Version history`}
+                      </Button>
+                    ) : null}
                     {model ? (
                       <Button
                         variant="outline"
@@ -632,6 +745,16 @@ export default function SkillStudioDialog({
                       </Button>
                     ) : null}
                   </div>
+                  {!refining ? (
+                    <SkillLearningControls
+                      value={learning}
+                      onChange={setLearning}
+                      instructions={draft.instructions}
+                      initiallyOpen={Boolean(source?.learn)}
+                      hidden={state.hidden}
+                      clearHidden={changed ? null : () => save(draft, "stay", null)}
+                    />
+                  ) : null}
                 </>
               ) : null}
               {page === "create" || refining ? (
@@ -681,7 +804,7 @@ export default function SkillStudioDialog({
               onClick={() => leave(discard, true)}
             >{gt`Discard`}</Button>
           </div>
-        ) : page !== "library" ? (
+        ) : page !== "library" && (!panel || !writable) ? (
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t bg-muted/25 px-5 py-3">
             {busy === "draft" ? (
               <>
@@ -741,14 +864,10 @@ export default function SkillStudioDialog({
                       tooLong
                     }
                     onClick={() =>
-                      void run({
-                        action: "save",
-                        threadId,
-                        name: slug,
-                        scope,
-                        ...draft,
-                        revision: original?.revision ?? null,
-                      })
+                      save(
+                        draft,
+                        source?.learn && learning.mode === "assisted" ? "learn" : undefined,
+                      )
                     }
                   >
                     {busy === "save" ? (
@@ -756,7 +875,13 @@ export default function SkillStudioDialog({
                     ) : (
                       <CheckIcon />
                     )}
-                    {busy === "save" ? gt`Saving…` : original ? gt`Save changes` : gt`Save skill`}
+                    {busy === "save"
+                      ? gt`Saving…`
+                      : source?.learn && learning.mode === "assisted"
+                        ? gt`Save and preview`
+                        : original
+                          ? gt`Save changes`
+                          : gt`Save skill`}
                   </Button>
                 )}
               </>

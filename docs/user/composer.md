@@ -180,6 +180,30 @@ Open **Skills** to search by name or description, edit a skill, or select **Refi
 
 The agent receives the highlighted text, project name, your guidance and any current draft. Optional context includes excerpts from up to nine nearby messages or 16 recent messages, and up to 3,000 characters each from the workspace’s `AGENTS.md` and `README.md`. Codex runs in the project directory and can also load its own project instructions. For older messages, only the available turn may be included. Manual editing makes no generation request.
 
+### Teach a skill from a message
+
+Skills start in **Static** mode. In a saved Codex chat, select the part of a prompt, correction or reply you want to reuse. Choose **Learn from this** and pick an existing skill. You can also start from the book beside a whole message.
+
+1. Enable **Assisted learning** for that skill. In **Learning settings**, describe the focus and choose any **Protected paragraphs**. Save and preview the example.
+2. Check the selection and current skill. You can exclude nearby messages or add excerpts from the project’s `AGENTS.md` and `README.md`. Tell the reviewer what you want next time.
+3. Choose **Review suggestion** to run the displayed Codex model in a separate read-only session. This uses your model allowance. The reviewer can flag a missed instruction or recommend leaving the skill alone.
+4. Review the evidence and exact changes. Choose **Accept and save**, **Edit first** or **Dismiss**. **Never suggest this again** hides that edit for this skill. You can reset hidden suggestions in **Learning settings**.
+
+For example, save “Include macro F1 and a confusion matrix for classification runs.” For an exception, say “accuracy only today” in the current prompt. Assisted learning runs only when you request a review. You can switch back to Static at any time.
+
+**Skills → Version history** lets you compare and restore up to 20 earlier versions of the description and instructions. Restoring also saves the current text. Protected paragraphs must match even when restoring. Unlock and save before editing a protected paragraph. If another editor changes the file, reopen it and compare before saving.
+
+Learning settings, hidden edits and history stay on the connected host, outside the portable `SKILL.md` file. The reviewer and prompt editor run in temporary directories. They use the text you preview and have no need to read the rest of the project. Restart the agent session if a provider still shows the previous version.
+
+### Get help while writing a prompt
+
+In **Settings → Chat** on web and desktop, choose either option independently.
+
+- **Passive assistance** is off by default. Turn it on to inspect explicitly mentioned skills and active Second Brain pins under **Context**. Remove a mention or skip a pin for this draft. **Undo** and **Restore pins** let you change your mind. After a pause, a local hint might ask which of two attached datasets to analyze. Dismiss it or pick a file. Typing makes no model request and Send stays available.
+- **Enhance prompt** adds a pencil button beside the attachment control. Review the original and uncheck any excerpts you want to leave out of the editor. That choice leaves the chat’s own context alone. **Generate revision** uses the displayed Codex model and your allowance. For attachments, the editor receives only their names. Edit the revision and choose **Use revision** or **Keep original**. Attachments stay in place. You can undo the replacement until you edit the draft again. Only Send submits the message.
+
+**Clarification style** starts at **Balanced**. Choose **Independent** for fewer hints, **Collaborative** for earlier suggestions, or **Manual** to silence hints. You can override this in a skill’s learning settings. The first explicitly mentioned skill with an override takes precedence.
+
 ### Invoke a skill
 
 Type `/` for commands or `$` for skills from the selected environment and provider.
