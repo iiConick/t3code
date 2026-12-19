@@ -254,6 +254,40 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
     }),
   );
 
+  it.effect("isolates the reviewer and prompt editor from the workspace and conversation", () =>
+    Effect.gen(function* () {
+      const input = {
+        cwd: process.cwd(),
+        modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+        prompt: "Use only the supplied excerpt.",
+      };
+      const review = {
+        decision: "covered",
+        reason: "Existing rule",
+        evidence: "Cite sources",
+        description: "",
+        instructions: "",
+      };
+      const enhanced = { prompt: "Summarize this report.", question: "" };
+      const options = (source: string, output: unknown) => ({
+        output: JSON.stringify(output),
+        requireTempCwd: true,
+        cliVersion: "0.170.0",
+        requireArg: "--ephemeral --thread-source " + source + " --skip-git-repo-check -s read-only",
+      });
+      expect(
+        yield* withFakeCodexEnv(options("skill_reviewer", review), (agent) =>
+          agent.reviewSkill(input),
+        ),
+      ).toEqual(review);
+      expect(
+        yield* withFakeCodexEnv(options("prompt_editor", enhanced), (agent) =>
+          agent.enhancePrompt(input),
+        ),
+      ).toEqual(enhanced);
+    }),
+  );
+
   it.effect("kills a stalled exec CLI when its request is interrupted", () =>
     Effect.gen(function* () {
       const probe = yield* makeProcessProbe;

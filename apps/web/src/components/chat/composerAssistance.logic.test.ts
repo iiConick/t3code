@@ -1,0 +1,69 @@
+import { expect, it } from "vite-plus/test";
+import {
+  composerHint,
+  draftSkills,
+  preservesComposerReferences,
+  removeSkillMention,
+  savedFormat,
+} from "./composerAssistance.logic";
+
+it("asks about the target only when multiple datasets are plausible", () => {
+  const files = ["a.csv", "B.parquet", "guide.pdf"];
+  expect(composerHint("Run my usual analysis.", files, "independent")).toBe("dataset");
+  expect(composerHint("Analyze this.", files, "manual")).toBeNull();
+  expect(composerHint("Analyze this.", ["a.csv", "guide.pdf"], "balanced")).toBeNull();
+  for (const request of [
+    "Compare both datasets",
+    "Use b.parquet for the analysis.",
+    "Analyze each file",
+    "/analyze data",
+    "Review the report",
+    "Analyze the second file",
+  ]) {
+    expect(composerHint(request, files, "balanced")).toBeNull();
+  }
+});
+
+it("respects clarification style and never surfaces a table default over today's specific choice", () => {
+  expect(composerHint("Create a presentation", [], "balanced")).toBe("audience");
+  expect(composerHint("Create a presentation for clients", [], "balanced")).toBeNull();
+  expect(composerHint("Create a presentation", [], "independent")).toBeNull();
+  expect(
+    composerHint("Create a presentation", [], "balanced", ["Write for researchers."]),
+  ).toBeNull();
+  expect(composerHint("Review this proposal", [], "collaborative", ["Use a table."])).toBeNull();
+  expect(composerHint("Review this proposal", [], "collaborative")).toBe("format");
+  expect(composerHint("Review this proposal", [], "balanced")).toBeNull();
+  expect(composerHint("Review this proposal as a table", [], "collaborative")).toBeNull();
+  const format = "Report results in a Markdown table.";
+  expect(savedFormat("Run my usual analysis.", [format])).toBe(format);
+  expect(savedFormat("Accuracy only today.", [format])).toBeNull();
+  expect(savedFormat("Run my usual analysis.", ["Use a table if asked."])).toBeNull();
+});
+
+it("matches explicit, enabled, unambiguous skills and removes just their occurrences", () => {
+  const s = { name: "review", path: "/project/.agents/skills/review/SKILL.md", enabled: true };
+  const text = "$review Analyze @data.csv using $review";
+  expect(draftSkills(text, [])).toHaveLength(0);
+  expect(draftSkills(text, [{ ...s, enabled: false }])).toHaveLength(0);
+  expect(draftSkills(text, [s, { ...s, path: "/other" }])).toHaveLength(0);
+  const matches = draftSkills(text, [s]);
+  expect(matches).toHaveLength(1);
+  expect(removeSkillMention(text, matches[0]!)).toBe("Analyze @data.csv using ");
+  expect(draftSkills("$50 and $unknown", [s])).toHaveLength(0);
+});
+
+it("rejects lost or injected references, links and command conversions", () => {
+  const text = "$review Check @data.csv and [details](doc.md) at https://example.org.";
+  expect(preservesComposerReferences(text, text + " Include caveats.")).toBe(true);
+  for (const edit of [
+    "/run " + text,
+    text + " $extra",
+    text.replace("$review ", ""),
+    text.replace("@data.csv", "@old.csv"),
+    text.replace("doc.md", "doc2.md"),
+    text.replace("example.org", "example.com"),
+  ]) {
+    expect(preservesComposerReferences(text, edit)).toBe(false);
+  }
+});

@@ -106,6 +106,7 @@ import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { ScopedSwitch } from "./ScopedSwitch";
+import { ClarificationSelect } from "../chat/ClarificationSelect";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
@@ -583,6 +584,15 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.showSkillsInSlashMenu !== DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu
       ? [gt`Show skills in slash menu`]
       : []),
+    ...(settings.composerAssistanceEnabled !== DEFAULT_UNIFIED_SETTINGS.composerAssistanceEnabled
+      ? [gt`Passive assistance`]
+      : []),
+    ...(settings.enhancePromptEnabled !== DEFAULT_UNIFIED_SETTINGS.enhancePromptEnabled
+      ? [gt`Enhance prompt`]
+      : []),
+    ...(settings.clarificationStyle !== DEFAULT_UNIFIED_SETTINGS.clarificationStyle
+      ? [gt`Clarification style`]
+      : []),
     ...(settings.composerRichTextEnabled !== DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled
       ? [gt`Rich text composer`]
       : []),
@@ -730,6 +740,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       diffLayout: DEFAULT_UNIFIED_SETTINGS.diffLayout,
       proactivePanelsEnabled: DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled,
       showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
+      composerAssistanceEnabled: DEFAULT_UNIFIED_SETTINGS.composerAssistanceEnabled,
+      enhancePromptEnabled: DEFAULT_UNIFIED_SETTINGS.enhancePromptEnabled,
+      clarificationStyle: DEFAULT_UNIFIED_SETTINGS.clarificationStyle,
       composerRichTextEnabled: DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled,
       sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut,
       followUpBehavior: DEFAULT_UNIFIED_SETTINGS.followUpBehavior,
@@ -1384,6 +1397,44 @@ export function ChatSettingsPanel() {
               checked={resizeImageAttachments}
               onCheckedChange={(checked) => setResizeImageAttachments(Boolean(checked))}
               aria-label={gt`Resize image attachments`}
+            />
+          }
+        />
+        <SettingsRow
+          {...setting("composer-assistance")}
+          description={gt`Show selected skills, pinned notes and occasional hints as you write. Typing never calls a model.`}
+          control={
+            <Switch
+              checked={settings.composerAssistanceEnabled}
+              onCheckedChange={(checked) =>
+                updateSettings({ composerAssistanceEnabled: Boolean(checked) })
+              }
+              aria-label={gt`Passive assistance`}
+            />
+          }
+        />
+        <SettingsRow
+          {...setting("enhance-prompt")}
+          description={gt`Show a button to review and edit a stronger draft before sending. AI revisions use your Codex allowance.`}
+          control={
+            <Switch
+              checked={settings.enhancePromptEnabled}
+              onCheckedChange={(checked) =>
+                updateSettings({ enhancePromptEnabled: Boolean(checked) })
+              }
+              aria-label={gt`Enhance prompt`}
+            />
+          }
+        />
+        <SettingsRow
+          {...setting("clarification-style")}
+          description={gt`Independent favors defaults. Balanced flags meaningful gaps. Collaborative asks earlier. Manual hides proactive hints.`}
+          control={
+            <ClarificationSelect
+              value={settings.clarificationStyle}
+              onChange={(style) => {
+                if (style) updateSettings({ clarificationStyle: style });
+              }}
             />
           }
         />

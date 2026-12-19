@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { diffLines } from "diff";
+import { TextChanges } from "./TextChanges";
 import { useGT } from "gt-react";
 import {
   ArchiveIcon,
@@ -27,49 +27,6 @@ import { brainStatus, estimatedTokens, pinnedContext, type BrainClip } from "./p
 
 const hint = "text-xs font-normal leading-relaxed text-muted-foreground";
 const blank = (path = "", body = ""): BrainProposal => ({ path, body, revision: null, reason: "" });
-
-function noteDiff(before: string, after: string) {
-  const changes = diffLines(before.replaceAll("\r\n", "\n"), after.replaceAll("\r\n", "\n"), {
-    ignoreNewlineAtEof: true,
-    maxEditLength: 800,
-    timeout: 50,
-  });
-  let line = 1;
-  return changes?.map((part) => {
-    const start = line;
-    line += part.count;
-    return { ...part, start };
-  });
-}
-
-function NoteChanges({ before, after }: { before: string; after: string }) {
-  const gt = useGT();
-  const changes = noteDiff(before, after);
-  return (
-    <div
-      data-testid="note-changes"
-      className="min-h-36 flex-1 select-text overflow-auto rounded-lg border bg-background py-2 font-mono text-xs leading-5"
-    >
-      {changes ? (
-        changes.map((part) => {
-          const marker = part.added ? "+ " : part.removed ? "− " : "  ";
-          const color = part.added
-            ? "bg-diff-addition/10 text-foreground"
-            : part.removed
-              ? "bg-diff-deletion/10 text-foreground"
-              : "text-muted-foreground";
-          return (
-            <div key={part.start} className={"px-3 whitespace-pre-wrap wrap-anywhere " + color}>
-              {marker + part.value.replace(/\n$/, "").replaceAll("\n", "\n" + marker)}
-            </div>
-          );
-        })
-      ) : (
-        <div className="px-3 font-sans">{gt`Too many changes to compare. View the original and suggestion separately.`}</div>
-      )}
-    </div>
-  );
-}
 
 export function BrainNoteEditor({
   view,
@@ -211,7 +168,7 @@ export function BrainNoteEditor({
         ) : null}
       </label>
       {changes && prior ? (
-        <NoteChanges before={prior.body} after={body} />
+        <TextChanges before={prior.body} after={body} />
       ) : preview ? (
         <div
           className="min-h-36 flex-1 overflow-auto rounded-lg border bg-background p-4 text-sm"

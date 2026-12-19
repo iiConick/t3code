@@ -929,6 +929,24 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "composer-assistance",
+    title: msg("Passive assistance"),
+    to: "/settings/chat",
+    searchTerms: [msg("intelligent composer skills context")],
+  },
+  {
+    id: "enhance-prompt",
+    title: msg("Enhance prompt"),
+    to: "/settings/chat",
+    searchTerms: [msg("prompt editor")],
+  },
+  {
+    id: "clarification-style",
+    title: msg("Clarification style"),
+    to: "/settings/chat",
+    searchTerms: [msg("questions and hints")],
+  },
+  {
     id: "skills-in-slash-menu",
     title: msg("Show skills in slash menu"),
     to: "/settings/chat",

@@ -1,6 +1,8 @@
 // Context tags are runtime singletons; drivers need multiple instances.
 import type {
   SkillDraft,
+  SkillReview,
+  EnhancedPrompt,
   BrainSuggestions,
   ModelSelection,
   TextGenerationError,
@@ -93,6 +95,16 @@ export interface ProviderInstance {
     modelSelection: ModelSelection;
     prompt: string;
   }) => Effect.Effect<SkillDraft, TextGenerationError>;
+  readonly reviewSkill?: (input: {
+    cwd: string;
+    modelSelection: ModelSelection;
+    prompt: string;
+  }) => Effect.Effect<SkillReview, TextGenerationError>;
+  readonly enhancePrompt?: (input: {
+    cwd: string;
+    modelSelection: ModelSelection;
+    prompt: string;
+  }) => Effect.Effect<EnhancedPrompt, TextGenerationError>;
   /** Its text generation can investigate a checkout read-only, which review guides need. */
   readonly investigatesCheckout?: boolean;
   readonly auth?: ProviderAuthController;

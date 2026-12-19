@@ -9,6 +9,8 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import {
   SkillDraft,
+  SkillReview,
+  EnhancedPrompt,
   BrainSuggestions,
   type ModelSelection,
   type CodexSettings,
@@ -44,6 +46,8 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 type CodexOperation =
   | TextGenerationOperations.Operation
   | "generateSkillDraft"
+  | "reviewSkill"
+  | "enhancePrompt"
   | "reviewProjectBrain";
 const CODEX_TIMEOUT_MS = 180_000;
 const CODEX_MCP_LIST_TIMEOUT_MS = 10_000;
@@ -85,6 +89,8 @@ const CODEX_THREAD_SOURCE = {
   generateReviewGuide: "review_guide",
   generateTranscriptionPostProcessing: "transcription_post_processing",
   generateSkillDraft: "skill_manager",
+  reviewSkill: "skill_reviewer",
+  enhancePrompt: "prompt_editor",
   reviewProjectBrain: "project_librarian",
 } as const satisfies Record<CodexOperation, string>;
 // Without it `codex exec` tags these threads "user", like a user's own chat. Codex 0.150 added it.
@@ -292,7 +298,11 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
 
     // Codex automatically includes instructions from its working tree. Run this review in
     // the private temp directory so the selected sources control which project text is shared.
-    const cwd = operation === "reviewProjectBrain" ? path.dirname(outputPath) : requestedCwd;
+    const isolated =
+      operation === "reviewProjectBrain" ||
+      operation === "reviewSkill" ||
+      operation === "enhancePrompt";
+    const cwd = isolated ? path.dirname(outputPath) : requestedCwd;
     const runCodexCommand = Effect.fn("runCodexJson.runCodexCommand")(function* () {
       const resolved = resolveRuntime
         ? yield* resolveRuntime.pipe(
@@ -317,7 +327,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
         )?.slug ??
         listed.find((candidate) => codexModelFamily(candidate.slug) === requestedFamily)?.slug;
       const model =
-        operation === "generateSkillDraft" || operation === "reviewProjectBrain"
+        operation === "generateSkillDraft" || isolated
           ? requestedModel
           : (matchedModel ??
             listed.find((candidate) => candidate.isDefault)?.slug ??
@@ -504,5 +514,9 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       runCodexJson({ ...input, operation: "reviewProjectBrain", outputSchema: BrainSuggestions }),
     draftSkill: (input: { cwd: string; modelSelection: ModelSelection; prompt: string }) =>
       runCodexJson({ ...input, operation: "generateSkillDraft", outputSchema: SkillDraft }),
+    reviewSkill: (input: { cwd: string; modelSelection: ModelSelection; prompt: string }) =>
+      runCodexJson({ ...input, operation: "reviewSkill", outputSchema: SkillReview }),
+    enhancePrompt: (input: { cwd: string; modelSelection: ModelSelection; prompt: string }) =>
+      runCodexJson({ ...input, operation: "enhancePrompt", outputSchema: EnhancedPrompt }),
   };
 });

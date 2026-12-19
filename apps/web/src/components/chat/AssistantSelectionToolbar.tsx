@@ -7,11 +7,12 @@ import {
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { AppsSelection } from "../studio/AppsSelection";
-import { useSkillStudio } from "./SkillStudio";
+import { useCanReviewSkill, useSkillStudio } from "./SkillStudio";
 import { useCaptureContext } from "./ProjectBrain";
 import {
   ListPlusIcon,
   BookPlusIcon,
+  BookOpenCheckIcon,
   MessagesSquareIcon,
   QuoteIcon,
   Volume2Icon,
@@ -68,6 +69,7 @@ export function AssistantSelectionToolbar({
     sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
   const openSkills = useSkillStudio(true);
+  const canReview = useCanReviewSkill();
   const capture = useCaptureContext();
   const includePrompts = openSkills !== null || capture !== null;
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -341,6 +343,26 @@ export function AssistantSelectionToolbar({
         >
           <BookPlusIcon aria-hidden="true" />
           {gt`Create skill`}
+        </Button>
+      ) : null}
+      {openSkills && canReview ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            openSkills({
+              messageId,
+              text: selection.citation.text,
+              role: selection.prompt ? "user" : "assistant",
+              learn: true,
+            });
+            view.getSelection()?.removeAllRanges();
+            dismiss();
+          }}
+        >
+          <BookOpenCheckIcon aria-hidden="true" />
+          {gt`Learn from this`}
         </Button>
       ) : null}
       {openSkills || capture ? (

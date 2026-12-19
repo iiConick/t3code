@@ -56,6 +56,9 @@ interface Actions {
   count: number;
   stale: number;
   pins: string;
+  pinned: BrainStatus["pinned"];
+  skipPin: (path: string) => void;
+  restorePins: (() => void) | null;
   review: ReplyReview;
 }
 const BrainContext = createContext<Actions | null>(null);
@@ -93,6 +96,8 @@ export function useProjectBrain(input: {
   const [snapshot, setSnapshot] = useState<{ key: string; value: BrainStatus } | null>(null);
   const [opened, setOpened] = useState<{ key: string; tab: BrainTab } | null>(null);
   const [dismissed, setDismissed] = useState("");
+  const [skipped, setSkipped] = useState<{ key: string; paths: readonly string[] } | null>(null);
+  if (skipped && skipped.key !== key) setSkipped(null);
   if (opened && opened.key !== key) setOpened(null);
   if (dismissed && dismissed !== key) setDismissed("");
   const status = snapshot?.key === key ? snapshot.value : null;
@@ -122,7 +127,11 @@ export function useProjectBrain(input: {
       );
     return () => controller.abort();
   }, [key, newChat]);
-  const pins = newChat && status && dismissed !== key ? pinnedContext(status.pinned) : "";
+  const pinned =
+    newChat && status && dismissed !== key
+      ? status.pinned.filter((note) => !skipped?.paths.includes(note.path))
+      : [];
+  const pins = pinnedContext(pinned);
   async function capture(text: string, label: string, messageId?: MessageId) {
     if (!project || !key || !write || !text.trim()) return;
     if (text.length > BRAIN_TRAY_LIMIT) {
@@ -181,6 +190,15 @@ export function useProjectBrain(input: {
           : null,
         review,
         dismiss: () => setDismissed(key),
+        pinned,
+        skipPin: (path) => setSkipped((prior) => ({ key, paths: [...(prior?.paths ?? []), path] })),
+        restorePins:
+          newChat && (skipped?.paths.length || (key && dismissed === key))
+            ? () => {
+                setSkipped(null);
+                setDismissed("");
+              }
+            : null,
         count: status?.itemCount ?? 0,
         stale: newChat && dismissed !== key ? (status?.stale ?? 0) : 0,
         pins,
@@ -274,7 +292,11 @@ export function BrainComposerBar() {
   const actions = use(BrainContext);
   const gt = useGT();
   const job = actions?.review.job;
-  if (!actions || (!actions.count && !actions.stale && !actions.pins && !job)) return null;
+  if (
+    !actions ||
+    (!actions.count && !actions.stale && !actions.pins && !job && !actions.restorePins)
+  )
+    return null;
   return (
     <div
       className="flex flex-wrap items-center gap-1 px-3 pt-2.5 pb-1 text-xs text-muted-foreground"
@@ -313,6 +335,12 @@ export function BrainComposerBar() {
             </Button>
           ) : null}
         </div>
+      ) : null}
+      {actions.restorePins ? (
+        <Button type="button" variant="ghost-muted" size="xs" onClick={actions.restorePins}>
+          <PinIcon />
+          {gt`Restore pins`}
+        </Button>
       ) : null}
       {actions.pins || actions.stale ? (
         <div className="flex items-center gap-0.5">
