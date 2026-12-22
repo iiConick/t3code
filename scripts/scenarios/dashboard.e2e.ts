@@ -43,12 +43,12 @@ test(
     );
     await screen.getByRole("checkbox", "Verify the main user journey").click();
     await screen.getByRole("checkbox", "Run regression tests").click();
-    await button("Skill Manager").waitFor();
+    await tile("tools").getByRole("button", "Manage skills", { exact: false }).waitFor();
     expect(
       await browser.evaluate(() => document.body.innerText.includes("Couldn’t save the dashboard")),
     ).toBe(false);
     await app.screenshot("dash-home");
-    await button("Second Brain").click();
+    await tile("tools").getByRole("button", "Second Brain", { exact: false }).click();
     await action("New note").waitFor();
     await browser.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
