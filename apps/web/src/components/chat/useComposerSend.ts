@@ -1,7 +1,6 @@
 import { withPinnedContext } from "./projectBrain.logic";
 import * as Equal from "effect/Equal";
 import { skillContext, selectedLearning } from "./companion/skills";
-import { screenForTurn } from "./companion/live";
 import { type M, useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -1044,7 +1043,6 @@ export function useComposerSend(input: ComposerSendInput) {
       environmentContexts: composerEnvironmentContexts,
       replyTo,
     });
-    // Capture belongs only to this explicit turn. Keep the original draft intact for retry.
     const includeCompanion =
       isCurrentRouteThread() &&
       !detachedOverride &&
@@ -1056,21 +1054,7 @@ export function useComposerSend(input: ComposerSendInput) {
       !promptAtSend.trimStart().startsWith("/");
     const skills = includeCompanion ? skillContext(routeThreadKey, promptAtSend) : "";
     const learning = includeCompanion ? selectedLearning(routeThreadKey, promptAtSend) : undefined;
-    const screen = includeCompanion
-      ? screenForTurn(routeThreadKey, sendSnapshot.attachments.length)
-      : null;
-    if (screen === "full" || screen === "pending") {
-      setThreadError(
-        threadIdForSend,
-        screen === "full"
-          ? m(msg("Free one attachment slot for the screen or pause sharing."))
-          : m(msg("Waiting for fresh screen context. Try again or pause sharing.")),
-      );
-      return;
-    }
-    const composerAttachmentsSnapshot = screen?.image
-      ? [...sendSnapshot.attachments, screen.image]
-      : sendSnapshot.attachments;
+    const composerAttachmentsSnapshot = sendSnapshot.attachments;
     const {
       files: composerFilesSnapshot,
       terminalContexts: composerTerminalContextsSnapshot,
@@ -1252,12 +1236,7 @@ export function useComposerSend(input: ComposerSendInput) {
         model: ctxSelectedModel,
         models: ctxSelectedProviderModels,
         effort: ctxSelectedPromptEffort,
-        text: [
-          messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
-          skills,
-          preferences,
-          screen?.text,
-        ]
+        text: [messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT, skills, preferences]
           .filter(Boolean)
           .join("\n\n"),
       });
@@ -1817,7 +1796,6 @@ export function useComposerSend(input: ComposerSendInput) {
           learning?.sent(
             messageIdForSend,
             !replyTo &&
-              !screen &&
               !composerAttachmentsSnapshot.length &&
               !composerFilesSnapshot.length &&
               !composerTerminalContextsSnapshot.length &&

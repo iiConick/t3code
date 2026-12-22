@@ -59,7 +59,7 @@ export async function checkFork(
       return result("unavailable");
     }
     if (!(await clean())) return result("dirty");
-    // The window or screen share can change while Git is downloading the pinned commit.
+    // Navigation can invalidate the offer while Git downloads the pinned commit.
     if (!(await canApply(branch, current, target))) return result("available");
     await git("merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", target);
     if ((await head()) !== target || (await localBranch()) !== branch || !(await sameCheckout())) {

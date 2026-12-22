@@ -29,6 +29,8 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadStreamItem,
   type OrchestrationV2TurnItem,
+  type ProjectBrainInput,
+  type ProjectBrainResult,
   type TerminalMetadataStreamEvent,
   type ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
@@ -538,6 +540,13 @@ const handlers: Record<string, (input: never) => unknown> = {
         if (vcsStatusSubscriber === queue) vcsStatusSubscriber = null;
       };
     }),
+  [WS_METHODS.projectBrain]: (input: ProjectBrainInput) =>
+    input.action === "status"
+      ? Effect.succeed({
+          action: "status",
+          status: { itemCount: 0, pinned: [], stale: 0 },
+        } satisfies ProjectBrainResult)
+      : Effect.never,
   [WS_METHODS.subscribeServerConfig]: subscribeConfig,
 };
 

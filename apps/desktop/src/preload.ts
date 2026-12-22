@@ -378,14 +378,6 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     };
   },
   companion: {
-    watch: (active, voice) => ipcRenderer.invoke(IpcChannels.COMPANION_WATCH, active, voice),
-    onShortcut: (listener) => {
-      const wrapped = (_event: Electron.IpcRendererEvent, action: unknown) => {
-        if (action === "talk" || action === "stop") listener(action);
-      };
-      ipcRenderer.on(IpcChannels.COMPANION_SHORTCUT, wrapped);
-      return () => ipcRenderer.removeListener(IpcChannels.COMPANION_SHORTCUT, wrapped);
-    },
     cancelForkUpdate: () => ipcRenderer.send(IpcChannels.COMPANION_CANCEL_UPDATE),
     forkUpdate: (expected) => {
       // Background checks may discover a commit. Only a user gesture can apply it and restart.

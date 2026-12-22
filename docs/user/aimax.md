@@ -1,14 +1,14 @@
 # AIMAX
 
-[Install this fork](../operations/aimax.md) and open a project. The single-model composer has an AIMAX button, Watch and References. Finish any pending approval or question first. AIMAX runs in the desktop and web clients.
+[Install this fork](../operations/aimax.md) and open a project. In a single-model chat, open **Project tools** to use skills and References. Finish any pending approval or question first. AIMAX runs in the desktop and web clients.
 
-On desktop, finish active tasks and stop Watch, then click **Update** in the composer. AIMAX applies the new version and restarts. If you see **Updates**, click it to check for a new version. [Updating both PCs](../operations/aimax.md#pick-up-a-change-from-either-machine) covers older shortcuts and local edits.
+On desktop, finish active tasks and voice input, then click **Update** in the sidebar. AIMAX applies the new version and restarts. If you see **Updates**, click it to check for a new version. [Updating both PCs](../operations/aimax.md#pick-up-a-change-from-either-machine) covers older shortcuts and local edits.
 
 ## Get a result you liked a second time
 
 Highlight the words you want to reuse in a message you already sent. Choose **Create skill** beside the highlight. AIMAX uses the selected words as instructions and the surrounding message to suggest a name and matching phrases. Review the draft and choose **Save skill**.
 
-You can also highlight part of a reply and choose **Create skill**. AIMAX uses the example and the preceding request to suggest a reusable style. For an unsent draft, open **AIMAX → Skills → Save prompt as skill**.
+You can also highlight part of a reply and choose **Create skill**. AIMAX uses the example and the preceding request to suggest a reusable style. For an unsent draft, open **Project tools → My skills → Save prompt as skill**.
 
 For example, a game coach might give a useful answer in the middle of a match. Capture the short passage, then edit it so it still works in a different game.
 
@@ -22,7 +22,7 @@ The first suggestion works offline. **Refine with Ollama** sends the proposed in
 
 Type “What game strategy should I use here?” Select the suggestion to see the matching words and the instructions. Choose **Use once** to attach it. A check mark means the skill is active. Use the × to exclude it from the current draft. You can also apply a skill manually from the library.
 
-**Auto-boost** is off for each new skill. Enable it to attach that skill when at least two different trigger words match or a multiword trigger matches. Up to three skills can accompany a request. Slash commands skip them. The provider receives the actual instructions as part of your message. To change an automatic skill, edit it or turn off **Auto-boost** under **Skills**.
+**Auto-boost** is off for each new skill. Enable it to attach that skill when at least two different trigger words match or a multiword trigger matches. Up to three skills can accompany a request. Slash commands skip them. The provider receives the actual instructions as part of your message. To change an automatic skill, edit it or turn off **Auto-boost** under **My skills**.
 
 ### Teach a skill from a correction
 
@@ -36,7 +36,7 @@ Your local skill, settings and history stay in this client profile. Learning lea
 
 ### Learn across chats
 
-Open **AIMAX → Learning** in a project and turn on **Learn from feedback**. Learning starts off in every project. AIMAX looks for short corrections or specific praise you send after a reply in at least two different chats. It starts with new messages. Opening old conversations, giving no feedback or saying “Be brief today” won’t create a default.
+Open **Project tools → Skill reviews** in a project and turn on **Learn from feedback**. Learning starts off in every project. AIMAX looks for short corrections or specific praise you send after a reply in at least two different chats. It starts with new messages. Opening old conversations, giving no feedback or saying “Be brief today” won’t create a default.
 
 **Invoked skills only** considers feedback after you explicitly use an Assisted skill. You can exclude a skill in its **Learning settings**. Choose **Relevant conversations** to include feedback in other chats in this project. Turn on **Discover skill matches** separately to suggest where a repeated step belongs. You choose the skill when the match is unclear.
 
@@ -57,20 +57,9 @@ Under **Settings → Chat**, enable **Passive assistance** to inspect active AIM
 
 For example, select a classification skill and write “Run my usual analysis, accuracy only today.” The current request takes priority over a saved reporting preference. Review the wording, apply it or keep the original. Nothing is sent to chat until you choose Send. See [composer settings and skill files](./composer.md#teach-a-skill-from-a-message).
 
-## Ask about a game while playing
-
-1. Start in an ordinary chat with a model that accepts images. Choose **Watch → Choose a window** and select just the game if possible. Check the preview. If an exclusive full-screen game appears black, try a windowed mode.
-2. Type a question or use the T3 microphone. For example, ask “What changed just before the last hit, and what should I try next?” On send, AIMAX combines up to four timestamped frames from the previous 30 seconds into one image. One attachment slot must be free. A stale image blocks sending until a fresh sample arrives or you pause.
-3. For running observations, turn on **Analyze every 8s with Ollama**. The most recent observation appears under the preview. When inference runs slowly, AIMAX waits before starting another job. Up to twelve observations travel with a question. Captured text and inferred events can be wrong.
-4. Choose **Notes only** for a text model after the first observation arrives. **Private** keeps screen data out of your messages. Local analysis can continue in Private mode until you stop Ollama or pause.
-5. On desktop, set up dictation first. With an empty draft, select **Enable talk key**. Press **Ctrl+Shift+F9** to start dictation and again to submit the transcript. Enable Read Aloud in T3 settings and **Read replies** in Watch for spoken answers. If a key is occupied, use the in-app controls. On macOS use Command instead of Ctrl.
-6. **Pause** clears buffered frames and observations. **Stop** or **Ctrl+Shift+F10** releases capture. Switching away from the active composer can stop the session. Verify the preview before relying on a new session.
-
-Game audio is excluded. The microphone and reply audio use your T3 speech settings. The local rolling buffer is held in memory. The chosen AI receives sampled context with your messages. Sent images, notes and applied instructions can remain in chat history after sharing stops. Treat visible content like any other information you send to your provider.
-
 ## Bring up references while you type
 
-Choose **References → Add files** or **Add folder**. Try a PDF with a distinctive figure and a Markdown file containing the word “Attribution”. Type “attribuiton”. Choose the spelling suggestion to replace just the last word, or open a source card to preview the matching passage. Select **Insert quote**, **Insert text** or **Attach image** as appropriate. Text quotes include the filename and page or starting line. Images are resized JPEGs.
+Choose **Project tools → References → Add files** or **Add folder**. Try a PDF with a distinctive figure and a Markdown file containing the word “Attribution”. Type “attribuiton”. Choose the spelling suggestion to replace just the last word, or open a source card to preview the matching passage. Select **Insert quote**, **Insert text** or **Attach image** as appropriate. Text quotes include the filename and page or starting line. Images are resized JPEGs.
 
 Keyword search, prefixes and small spelling corrections work without a model. **Index with Ollama** adds semantic vectors and can caption images and scanned pages. While enabled, semantic search sends the end of your draft to the local endpoint as you type. Select **Use keywords only** to stop those requests. A failed embedding request leaves keyword results available.
 
@@ -78,7 +67,7 @@ The index holds a working set of documents. Import a focused folder. Text files 
 
 ## Build a dashboard
 
-In **AIMAX → Dashboard**, add and arrange widgets with the pencil menu. **Refresh** loads the board on request. Open a headline at its source or use the message icon to insert a dated reading into the draft. Review external content before sending it. Use **Connect AI** when your environment permits adding providers, or choose the current model to switch among configured T3 providers.
+In **Project tools → Project widgets**, add and arrange widgets with the pencil menu. **Refresh** loads the board on request. Open a headline at its source or use the message icon to insert a dated reading into the draft. Review external content before sending it. Use **Connect AI** when your environment permits adding providers, or choose the current model to switch among configured T3 providers.
 
 | Widget          | What to supply                                                                                                                              |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |

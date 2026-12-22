@@ -202,7 +202,7 @@ export async function enrich(
     const image = collection.pictures[entry.picture!];
     if (!image) continue;
     progress(index, figures.length + passages.length);
-    const caption = await describe(image.thumbnail, null, signal).catch(() => null);
+    const caption = await describe(image.thumbnail, signal).catch(() => null);
     if (caption === null) {
       noVision = true;
       break;

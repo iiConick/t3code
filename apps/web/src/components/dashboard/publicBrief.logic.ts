@@ -419,7 +419,7 @@ function researchTopic(topic: PublicTopic) {
   return topics[topic][1];
 }
 
-export function fromPapers(data: unknown, topic: PublicTopic): BriefLink[] {
+function fromPapers(data: unknown, topic: PublicTopic): BriefLink[] {
   const keyword = researchTopic(topic).toLowerCase();
   const papers = records(record(data).results);
   const works = records(record(record(data).message).items);
@@ -492,7 +492,7 @@ async function papers(topic: PublicTopic, now: number) {
   ).then(results);
 }
 
-export function fromRelease(data: unknown, repo: string): BriefLink[] {
+function fromRelease(data: unknown, repo: string): BriefLink[] {
   const release = record(data);
   if (typeof release.body !== "string" || typeof release.tag_name !== "string") return [];
   const fixes: BriefLink[] = [];

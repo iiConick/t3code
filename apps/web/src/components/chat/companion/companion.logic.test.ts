@@ -4,7 +4,6 @@ import { observeTurn, patternBatches } from "@t3tools/client-runtime/aimax-learn
 import { fileTarget, learningStore, learningTurn, profileKey, reviewBatch } from "./learningStore";
 import { DEFAULT_SKILL_LEARNING } from "@t3tools/contracts";
 import { supported } from "./library";
-import { selectFrames } from "./live";
 import { chunks, makeIndex, quotePassage } from "./retrieval";
 import {
   draftSkill,
@@ -149,11 +148,6 @@ describe("AIMAX context", () => {
     store.revoke(target);
     expect(store.current()).toMatchObject({ reviews: [], observations: [] });
   });
-  it("keeps the beginning, end and intermediate moments within the image budget", () => {
-    expect(selectFrames(Array.from({ length: 16 }, (_, i) => i))).toEqual([0, 5, 10, 15]);
-    expect(selectFrames([0, 1])).toEqual([0, 1]);
-  });
-
   it("keeps generated skills opt-in and infers a task from the request behind a sample", () => {
     const skill = draftSkill("- Strong result\n- Next step", "Review the research papers", true);
     expect(skill.auto).toBe(false);

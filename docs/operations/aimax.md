@@ -59,13 +59,13 @@ For live changes while editing source files, close the desktop app and use this 
 
 Stop the development server with **Ctrl+C** before returning to the shortcut. Switching between the two can require a fresh build.
 
-Choose a project and configure a provider you have access to. To use the Windows browser client with that profile, stop the desktop runner first. Run `vp run dev --home-dir "$env:LOCALAPPDATA\AIMAX-Data"` from the checkout and open the pairing URL printed by the runner. Keep pairing URLs private. Browser capture needs a secure context such as localhost. Desktop has the global talk and stop keys and the Git update button.
+Choose a project and configure a provider you have access to. To use the Windows browser client with that profile, stop the desktop runner first. Run `vp run dev --home-dir "$env:LOCALAPPDATA\AIMAX-Data"` from the checkout and open the pairing URL printed by the runner. Keep pairing URLs private. The Git update button is available on desktop.
 
 Before adding local inference, try **Skills**, import one text file in **References** and check the [sample statistic](../user/aimax.md#build-a-dashboard). Those features work without an Ollama service. For image questions choose a vision-capable provider. For voice questions finish T3 microphone setup once and test its regular mic control. The T3 agent, transcription and speech services each use their own configuration.
 
 ## Run local models on the RTX 4060 laptop
 
-Install [Ollama](https://ollama.com/download) on the laptop. Leave the service bound to loopback. Pull the embedding model first. The vision model enables game analysis, figure descriptions and AI-assisted skill drafts.
+Install [Ollama](https://ollama.com/download) on the laptop. Leave the service bound to loopback. Pull the embedding model first. The vision model enables figure descriptions and AI-assisted skill drafts.
 
 ```powershell
 ollama pull all-minilm
@@ -100,12 +100,12 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:11434:127.0.0.1:11434 user@lapto
 
 Run the same embedding check on the desktop. Use **Index with Ollama** there on the documents you choose. The laptop handles model calls. Each client stores its own index. Closing the tunnel stops remote inference. Keyword search remains available. If you run Ollama directly on the desktop, omit the tunnel.
 
-Keep the port off the public network. A tunnel carries the text, thumbnails and screen samples you send to local inference to the other computer. Only forward to a machine you trust. Ask a separate provider a question and that provider also gets the context selected for that turn.
+Keep the port off the public network. A tunnel carries the text and thumbnails you send to local inference to the other computer. Only forward to a machine you trust. Ask a separate provider a question and that provider also gets the context selected for that turn.
 
 ## Pick up a change from either machine
 
 1. On the PC where you worked, review your changes, commit them to `aimax` and run `git push origin aimax`. Only pushed commits are visible on the other PC.
-2. On the other PC, finish active tasks and voice input and stop Watch. Select **Update** in the AIMAX composer. The button checks the current branch periodically. If it still says **Updates**, open it to check now and select **Update and restart** when a new version appears.
+2. On the other PC, finish active tasks and voice input. Select **Update** in the AIMAX sidebar. In earlier versions, look in the composer. The button checks the current branch periodically. If it still says **Updates**, open it to check now and select **Update and restart** when a new version appears.
 3. AIMAX checks the origin, branch, HEAD, working tree and ancestry before applying the offered commit. If the offer changes, it pauses for another click. A successful update closes the local backend and restarts the desktop app. The Windows shortcut prepares the new build, including changed dependencies, and reopens your existing profile. Leave the preparation window open until the app returns.
 
 ### Upgrading an older launcher
@@ -125,4 +125,4 @@ vp test run apps/web/src/components/chat/companion/companion.logic.test.ts apps/
 vp run check:changed
 ```
 
-For a live check, select a non-sensitive changing window. Ask what changed, verify that the image is labelled by time, then pause and send a second message without screen context. Resume and try a spoken turn, then stop and verify the capture indicator clears. Check that a saved skill stays in its project, that declining a suggestion leaves the message unchanged and that a copied dashboard reading includes its source and time. Repeat on the other PC after a clean fast-forward.
+Check that a saved skill stays in its project, that declining a suggestion leaves the message unchanged and that a copied dashboard reading includes its source and time. Repeat on the other PC after a clean fast-forward.

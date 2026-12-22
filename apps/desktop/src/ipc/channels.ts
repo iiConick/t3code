@@ -1,5 +1,3 @@
-export const COMPANION_WATCH = "desktop:companion-watch";
-export const COMPANION_SHORTCUT = "desktop:companion-shortcut";
 export const COMPANION_UPDATE = "desktop:companion-update";
 export const COMPANION_CANCEL_UPDATE = "desktop:companion-cancel-update";
 export const PICK_FOLDER_CHANNEL = "desktop:pick-folder";

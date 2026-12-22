@@ -49,7 +49,7 @@ const BriefSettings = Schema.Struct({
   watches: Schema.optionalKey(Schema.Array(PublicWatch)),
 });
 
-export const defaultTiming = (kind: FeedKind): Timing => ({ minutes: kind === "patch" ? 360 : 60 });
+const defaultTiming = (kind: FeedKind): Timing => ({ minutes: kind === "patch" ? 360 : 60 });
 
 export function useBriefBoard(storageKey: string, topic: string | null, initiallyHidden = false) {
   const [settings, update] = useLocalStorage(

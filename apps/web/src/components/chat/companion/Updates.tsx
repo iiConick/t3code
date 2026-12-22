@@ -129,7 +129,7 @@ function DesktopUpdates() {
         available: blocked
           ? finishWork
           : phase === "paused"
-            ? gt`Update paused. Check the version and stop any screen sharing before trying again.`
+            ? gt`Update paused. Check the version before trying again.`
             : gt`AIMAX will update this checkout and restart automatically.`,
         updated: gt`Restarting AIMAX…`,
         dirty: gt`Local changes detected. Commit or stash them before updating.`,
