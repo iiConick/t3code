@@ -2,7 +2,9 @@ import { OPTIONAL_NAVIGATION_ENTRIES } from "@t3tools/client-runtime/navigation-
 import * as Schema from "effect/Schema";
 import { useLocalStorage } from "./useLocalStorage";
 
-const HiddenNavigationEntries = Schema.Array(Schema.Literals(OPTIONAL_NAVIGATION_ENTRIES));
+const HiddenNavigationEntries = Schema.Array(
+  Schema.Literals([...OPTIONAL_NAVIGATION_ENTRIES, "dot", "updates", "addons", "skydive"] as const),
+);
 const DEFAULT_HIDDEN_ENTRIES: typeof HiddenNavigationEntries.Type = [];
 
 export function useHiddenNavigationEntries() {

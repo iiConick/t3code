@@ -146,7 +146,7 @@ function BoringSidebarRow() {
     <SettingsRow
       {...searchableSetting("boring-sidebar")}
       devicePreference
-      description={gt`Show all chats in project folders, newest first. Pinned, snoozed, and settled chats keep their status.`}
+      description={gt`Organize the sidebar into collapsible sections for pinned chats, projects, and recent conversations.`}
       control={
         <Switch
           checked={settings.projectChatsEnabled}

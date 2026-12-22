@@ -1,4 +1,5 @@
 import {
+  CommandId,
   DEFAULT_MODEL,
   DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_PROVIDER_INTERACTION_MODE,
@@ -22,13 +23,16 @@ import {
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import * as ServerConfig from "../config.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ImportedHistory from "../orchestration-v2/importedHistory.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -156,6 +160,7 @@ const make = Effect.gen(function* () {
   const ceiling = settingsService.managedPolicy?.limits?.maxRuntimeMode;
   const importRecentAgentThreads = Effect.fn("importRecentAgentThreadsV2")(function* (
     input: AgentSessionImportInput,
+    automatic = false,
   ) {
     const project = yield* projects.getById(input.projectId).pipe(
       Effect.mapError((cause) => new AgentSessionScanError({ operation: "read-projects", cause })),
@@ -218,6 +223,7 @@ const make = Effect.gen(function* () {
       project.workspaceRoot,
       completedSources,
       input.conversationKeys,
+      automatic,
     );
     const importedThreadIds = new Set<ThreadId>();
     let importedCount = 0;
@@ -280,6 +286,7 @@ const make = Effect.gen(function* () {
           );
           const existing = yield* Effect.option(orchestrator.getThreadRecords(threadId, []));
           if (Option.isSome(existing)) {
+            if (automatic && existing.value.thread.deletedAt !== null) return null;
             if (existing.value.thread.projectId !== input.projectId) {
               return yield* new AgentSessionThreadProjectConflictError({
                 threadId,
@@ -611,6 +618,72 @@ const make = Effect.gen(function* () {
     // Loading the session can take a while, and the thread is usable meanwhile.
     return yield* commit(messages);
   });
+
+  // Enabled only for a local desktop profile with an explicit opt-in file.
+  const config = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+  if (Option.isSome(config) && config.value.mode === "desktop") {
+    const random = yield* SecureRandom.SecureRandom;
+    const marker = config.value.baseDir + "/codex-auto-sync.enabled";
+    const seen = new Map<string, string>();
+    const refresh = Effect.gen(function* () {
+      const fs = yield* Effect.serviceOption(FileSystem.FileSystem);
+      if (Option.isNone(fs)) return;
+      if (!(yield* fs.value.exists(marker))) return;
+      const scan = yield* scanner.scanForImport;
+      let updated = 0;
+      let skipped = 0;
+      for (const candidate of scan.candidates) {
+        const choices = (candidate.conversations ?? []).filter(
+          (item) => item.provider === "codex" && seen.get(item.key) !== item.lastActiveAt,
+        );
+        if (!choices.length) continue;
+        yield* Effect.gen(function* () {
+          const projectId =
+            candidate.projectId ??
+            (yield* projects.bootstrap({
+              projectId: ProjectId.make(yield* random.uuidV4()),
+              commandId: CommandId.make(yield* random.uuidV4()),
+              title: candidate.title,
+              workspaceRoot: candidate.path,
+            })).project.id;
+          for (let i = 0; i < choices.length; i += 80) {
+            if (!(yield* fs.value.exists(marker))) return;
+            const batch = choices.slice(i, i + 80);
+            const result = yield* importRecentAgentThreads(
+              {
+                projectId,
+                expectedWorkspaceRoot: candidate.path,
+                conversationKeys: batch.map((item) => item.key),
+              },
+              true,
+            );
+            updated += result.importedCount;
+            skipped += result.skippedCount;
+            const deferred = new Set(result.deferredConversationKeys);
+            for (const item of batch) {
+              if (!deferred.has(item.key)) seen.set(item.key, item.lastActiveAt);
+            }
+            yield* Effect.sleep("250 millis");
+          }
+        }).pipe(Effect.catch(() => Effect.logWarning("Codex sync will retry a project")));
+      }
+      yield* Effect.logInfo("Codex auto sync", {
+        updated,
+        skipped,
+        excluded: scan.excluded?.length,
+        truncated: scan.truncated,
+      });
+    });
+    yield* Effect.forkScoped(
+      Effect.gen(function* () {
+        yield* Effect.sleep("15 seconds");
+        while (true) {
+          yield* refresh.pipe(Effect.catchCause(() => Effect.logWarning("Codex sync will retry")));
+          yield* Effect.sleep("5 minutes");
+        }
+      }),
+    );
+  }
 
   return { importRecentAgentThreads, importNativeHistory };
 });

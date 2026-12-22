@@ -462,6 +462,7 @@ const migrationEntries = [
     "ProjectSettledThreadsIndex",
     () => import("./Migrations/160_ProjectSettledThreadsIndex.ts"),
   ],
+  [161, "DashboardWidgetResult", () => import("./Migrations/161_DashboardWidgetResult.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

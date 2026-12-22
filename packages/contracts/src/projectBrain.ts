@@ -45,12 +45,14 @@ export const BrainTray = Schema.Struct({
   ),
 });
 export type BrainTray = typeof BrainTray.Type;
+const ApprovedNotes = Schema.Array(Schema.Struct({ path: NotePath, revision: Revision })).check(
+  Schema.isMaxLength(8),
+);
 export const BrainSettings = Schema.Struct({
   recent: Schema.optionalKey(Schema.Array(BrainConnection).check(Schema.isMaxLength(6))),
   connection: BrainConnection,
-  pins: Schema.Array(Schema.Struct({ path: NotePath, revision: Revision })).check(
-    Schema.isMaxLength(8),
-  ),
+  pins: ApprovedNotes,
+  sharedRevisions: Schema.optionalKey(ApprovedNotes),
   tray: BrainTray,
 });
 export type BrainSettings = typeof BrainSettings.Type;
@@ -60,6 +62,8 @@ export const BrainLibrary = Schema.Struct({
   root: Schema.String,
   ready: Schema.Boolean,
   notes: Schema.Array(BrainNote),
+  shareTargets: Schema.optionalKey(Schema.Array(Schema.String)),
+  sharedNotes: Schema.optionalKey(Schema.Array(BrainNote)),
   archive: Schema.Array(NotePath),
   unavailable: Schema.NullOr(Schema.String),
   skipped: Schema.Number,
@@ -162,6 +166,7 @@ export const ProjectBrainInput = Schema.Union([
     body: text(BRAIN_NOTE_LIMIT),
     revision: Schema.NullOr(Revision),
     pinned: Schema.Boolean,
+    share: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.Struct({ ...edit, action: Schema.Literal("archive"), path: NotePath, revision: Revision }),
   Schema.Struct({ ...edit, action: Schema.Literal("restore"), path: NotePath }),

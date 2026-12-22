@@ -53,6 +53,13 @@ export function SkillLearningControls({
           }}
         />
       </div>
+      {!open ? (
+        <p className={hint + " px-3 pb-3"}>
+          {assisted
+            ? gt`You approve every suggested skill edit.`
+            : gt`Turn on Assisted to suggest edits from feedback.`}
+        </p>
+      ) : null}
       {open ? (
         <div className="space-y-3 border-t px-3 py-3">
           <p className={hint}>

@@ -13,10 +13,12 @@ import type { Space } from "./useDashboard";
 export function ProjectTools({
   space,
   project,
+  insert,
   children,
 }: {
   space: Space;
   project: EnvironmentProject;
+  insert: (text: string) => boolean;
   children: ReactNode;
 }) {
   // Keep the chosen project checkout and chat fixed throughout Skill Manager review.
@@ -40,9 +42,9 @@ export function ProjectTools({
   const brain = useProjectBrain({
     providers: entries,
     project: ref,
-    threadId: target?.id ?? null,
+    threadId: null,
     routeKey: "dashboard",
-    newChat: false,
+    newChat: true,
     finished: null,
   });
   return (
@@ -56,7 +58,7 @@ export function ProjectTools({
         brain={brain}
         projectName={project.title}
         model={model}
-        insert={space.draft}
+        insert={insert}
         openSource={(clip) => {
           if (clip.source) space.openThread(clip.source);
         }}

@@ -2083,10 +2083,10 @@ function OpenCommandPaletteDialog(props: {
     {
       kind: "action",
       value: "action:dashboard",
-      searchTerms: ["dashboard", "board", "widgets", "home", "customize"],
-      title: gt`Open dashboard`,
+      searchTerms: ["dashboard", "board", "widgets", "home", "customize", "new chat", "new thread"],
+      title: gt`New chat`,
       icon: <LayoutDashboardIcon className={ITEM_ICON_CLASS} />,
-      shortcutCommand: "dashboard.open",
+      shortcutCommand: "chat.new",
       run: async () => {
         await navigate({ to: "/dashboard", search: {} });
       },

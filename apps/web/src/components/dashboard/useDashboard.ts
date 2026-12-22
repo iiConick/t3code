@@ -27,14 +27,39 @@ export const projectKey = (project: EnvironmentProject) =>
   JSON.stringify([project.environmentId, project.id]);
 export function useTargets(saved: Board, studioProject?: string) {
   const board = studioProject ? { ...saved, project: studioProject } : saved;
-  const projects = useProjects().filter((p) => !p.archivedAt && !p.isScratch);
+  const projects = useProjects().filter((p) => !p.archivedAt);
   const primary = usePrimaryEnvironmentId();
   const project =
     board.project === null
-      ? (projects.find((p) => p.environmentId === primary) ?? projects[0])
+      ? (projects.find((p) => p.environmentId === primary && !p.isScratch) ??
+        projects.find((p) => !p.isScratch) ??
+        projects[0])
       : projects.find((p) => projectKey(p) === board.project);
   const env = project?.environmentId ?? (board.project === null ? primary : null);
   return { projects, project, env };
+}
+
+export function useProjectChat(project: EnvironmentProject | undefined) {
+  const navigate = useNavigate();
+  const canChat =
+    useEnvironmentScope(project?.environmentId ?? null, AuthOrchestrationOperateScope) && !!project;
+  const threads = useVisibleThreadShells()
+    .filter(
+      (t) =>
+        project &&
+        t.environmentId === project.environmentId &&
+        t.projectId === project.id &&
+        !t.archivedAt,
+    )
+    .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  function openThread(id: ThreadId) {
+    if (!project) return;
+    void navigate({
+      to: "/$environmentId/$threadId",
+      params: buildThreadRouteParams(scopeThreadRef(project.environmentId, id)),
+    });
+  }
+  return { canChat, threads, openThread };
 }
 
 export function useDashboard(
@@ -59,16 +84,7 @@ export function useDashboard(
       host.connection.phase === "connected");
   const navigate = useNavigate();
   const newThread = useNewThreadHandler();
-  const canChat = useEnvironmentScope(env, AuthOrchestrationOperateScope) && !!project;
-  const threads = useVisibleThreadShells()
-    .filter(
-      (t) =>
-        project &&
-        t.environmentId === project.environmentId &&
-        t.projectId === project.id &&
-        !t.archivedAt,
-    )
-    .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const { canChat, threads, openThread } = useProjectChat(project);
   const [panel, show] = useState<Panel | null>(null);
   const [editing, customize] = useState(false);
   const catalog = useCatalog(state.library);
@@ -119,13 +135,6 @@ export function useDashboard(
                 ? { studioProject: projectKey(project) }
                 : {}),
             },
-    });
-  }
-  function openThread(id: ThreadId) {
-    if (!project) return;
-    void navigate({
-      to: "/$environmentId/$threadId",
-      params: buildThreadRouteParams(scopeThreadRef(project.environmentId, id)),
     });
   }
   function draft(prompt?: string) {

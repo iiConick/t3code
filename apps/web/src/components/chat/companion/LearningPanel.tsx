@@ -162,13 +162,14 @@ export default function LearningPanel({
   return (
     <div className="grid min-w-0 gap-5">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="me-auto text-xl font-semibold">{gt`Learn across chats`}</h2>
+        <h2 className="me-auto text-xl font-semibold">{gt`Automatic skill reviews`}</h2>
         <Toggle
           label={gt`Temporary chat`}
           checked={mode.temporary}
           onChange={(temporary) => check(store.chat({ temporary }))}
         />
       </div>
+      <p className="-mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">{gt`Turn on Learn from feedback, then use a skill in two chats. If you repeat a correction, review the suggestion here before anything changes.`}</p>
       {error || learning.failed ? (
         <p role="alert" className="text-sm text-destructive">
           {!error && learning.failed === "file-unavailable"
@@ -211,13 +212,16 @@ export default function LearningPanel({
                       ? gt`Also considers feedback without a skill in this project. Narrowing the scope clears pending examples.`
                       : gt`Only after you explicitly select an Assisted skill that allows cross-chat learning.`}
                   </p>
-                  <Toggle
-                    label={gt`Discover skill matches`}
-                    checked={p.relevant && p.discover}
-                    disabled={!p.relevant}
-                    detail={gt`Match repeated steps to eligible skills in relevant conversations. You choose the destination.`}
-                    onChange={(discover) => check(store.project({ discover }))}
-                  />
+                  <details>
+                    <summary className="cursor-pointer py-1 text-xs font-medium">{gt`Advanced matching`}</summary>
+                    <Toggle
+                      label={gt`Discover skill matches`}
+                      checked={p.relevant && p.discover}
+                      disabled={!p.relevant}
+                      detail={gt`Match repeated steps to eligible skills in relevant conversations. You choose the destination.`}
+                      onChange={(discover) => check(store.project({ discover }))}
+                    />
+                  </details>
                 </div>
               ) : null}
               <Toggle
@@ -227,23 +231,25 @@ export default function LearningPanel({
                 onChange={(personalize) => check(store.project({ personalize }))}
               />
             </section>
-            <section className={box}>
-              <h3 className={header}>
-                <ShieldCheckIcon className="size-4 text-aimax" />
+            <details className="rounded-xl border p-4">
+              <summary className="cursor-pointer text-sm font-medium">
+                <ShieldCheckIcon className="mx-1 inline size-4 text-aimax" />
                 {gt`This chat`}
-              </h3>
-              <Toggle
-                label={gt`Pause learning`}
-                checked={mode.paused}
-                onChange={(paused) => check(store.chat({ paused }))}
-                detail={gt`Remove this chat’s pending examples and stop reviews. Keep approved defaults.`}
-              />
-              <Toggle
-                label={gt`Disable personalization`}
-                checked={mode.unpersonalized}
-                onChange={(unpersonalized) => check(store.chat({ unpersonalized }))}
-              />
-            </section>
+              </summary>
+              <div className="mt-3 grid gap-3">
+                <Toggle
+                  label={gt`Pause learning`}
+                  checked={mode.paused}
+                  onChange={(paused) => check(store.chat({ paused }))}
+                  detail={gt`Remove this chat’s pending examples and stop reviews. Keep approved defaults.`}
+                />
+                <Toggle
+                  label={gt`Disable personalization`}
+                  checked={mode.unpersonalized}
+                  onChange={(unpersonalized) => check(store.chat({ unpersonalized }))}
+                />
+              </div>
+            </details>
           </div>
           <div className="grid min-w-0 gap-4">
             <section className="grid gap-3">
@@ -305,26 +311,30 @@ export default function LearningPanel({
                 </div>
               ) : null}
             </section>
-            <section className={box}>
-              <h3 className={header}>{gt`Approved preferences`}</h3>
-              <p
-                className={hint}
-              >{gt`Your request, conversation and selected skills take priority. Project preferences come before general ones.`}</p>
-              {preferences.map((p) => (
-                <PreferenceEditor key={JSON.stringify(p)} learning={learning} previous={p} />
-              ))}
-              {!preferences.length ? (
-                <p className="text-sm text-muted-foreground">{gt`No saved defaults.`}</p>
-              ) : null}
-            </section>
-            {p.learning ? (
+            {preferences.length > 0 || p.personalize ? (
               <section className={box}>
-                <h3 className={header}>
-                  <BrainIcon className="size-4 text-aimax" />
-                  {gt`Review limits`}
-                </h3>
-                <ReviewSettings learning={learning} check={check} />
+                <h3 className={header}>{gt`Approved preferences`}</h3>
+                <p
+                  className={hint}
+                >{gt`Your request, conversation and selected skills take priority. Project preferences come before general ones.`}</p>
+                {preferences.map((p) => (
+                  <PreferenceEditor key={JSON.stringify(p)} learning={learning} previous={p} />
+                ))}
+                {!preferences.length ? (
+                  <p className="text-sm text-muted-foreground">{gt`No saved defaults.`}</p>
+                ) : null}
               </section>
+            ) : null}
+            {p.learning ? (
+              <details className="rounded-xl border p-4">
+                <summary className="cursor-pointer text-sm font-medium">
+                  <BrainIcon className="mx-1 inline size-4 text-aimax" />
+                  {gt`Reviewer, schedule and daily limit`}
+                </summary>
+                <div className="mt-3 grid gap-3">
+                  <ReviewSettings learning={learning} check={check} />
+                </div>
+              </details>
             ) : null}
           </div>
         </div>

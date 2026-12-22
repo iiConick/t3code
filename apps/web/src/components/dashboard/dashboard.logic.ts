@@ -77,7 +77,7 @@ export const initialDashboard: DashboardState = {
   current: "home",
   boards: [newBoard("home", "", null, true)],
   library: [],
-  landing: false,
+  landing: true,
 };
 export const activeBoard = (s: DashboardState) =>
   s.boards.find((b) => b.id === s.current) ?? s.boards[0]!;

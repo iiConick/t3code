@@ -902,6 +902,8 @@ const sidebarMenuButtonVariants = cva(
       },
       variant: {
         default: "font-medium text-sidebar-muted-foreground/80",
+        shortcut:
+          "gap-2.5 font-medium text-sidebar-foreground/90 data-[active=true]:bg-sidebar-row-active",
         outline: "bg-sidebar-control-surface ring-1 ring-sidebar-border",
       },
     },

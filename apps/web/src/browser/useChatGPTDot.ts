@@ -31,7 +31,7 @@ export function useChatGPTDot(thread: ScopedThreadRef | null, primary: Environme
       ? rightPanelHostRef(thread)
       : null;
 
-  const open = async (external = false) => {
+  const open = async (external = true) => {
     try {
       if (!external && local && canOpenLinksInApp(local)) {
         const key = scopedThreadKey(local);
@@ -61,5 +61,5 @@ export function useChatGPTDot(thread: ScopedThreadRef | null, primary: Environme
       toastManager.add({ type: "error", title: gt`Unable to open in browser` });
     }
   };
-  return { open, inApp: local !== null };
+  return { open, inApp: local !== null && canOpenLinksInApp(local) };
 }

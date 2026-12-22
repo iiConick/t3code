@@ -120,11 +120,11 @@ function project(id: string): Project {
   };
 }
 
-describe("sidebar header new thread", () => {
+describe("sidebar header new chat", () => {
   it.each([
-    { mode: "normal", count: 2, shift: false, picker: true },
-    { mode: "projects", count: 1, shift: false, picker: false },
-  ] as const)("$mode sidebar, $count projects, shift=$shift: picker=$picker", async (scenario) => {
+    { mode: "normal", count: 2, shift: false },
+    { mode: "projects", count: 1, shift: true },
+  ] as const)("$mode sidebar, $count projects, shift=$shift", async (scenario) => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
@@ -155,19 +155,22 @@ describe("sidebar header new thread", () => {
       </SidebarProvider>,
     );
 
-    for (const name of ["Dashboard", "Browse add-ons"]) {
-      await expect.element(screen.getByRole("button", { name, exact: true })).toBeVisible();
-    }
+    await expect
+      .element(screen.getByRole("button", { name: "Dashboard", exact: true }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "New thread", exact: true }))
+      .not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }), {
+    await userEvent.click(screen.getByRole("button", { name: "New chat", exact: true }), {
       modifiers: scenario.shift ? ["Shift"] : [],
     });
 
-    if (scenario.picker) {
-      expect(openCommandPalette).toHaveBeenCalledExactlyOnceWith({ open: "new-thread-in" });
+    expect(openCommandPalette).not.toHaveBeenCalled();
+    if (!scenario.shift) {
+      await vi.waitFor(() => expect(screen.router!.state.location.pathname).toBe("/dashboard"));
       expect(startThread).not.toHaveBeenCalled();
     } else {
-      expect(openCommandPalette).not.toHaveBeenCalled();
       expect(startThread).toHaveBeenCalledExactlyOnceWith(currentProjectRef);
     }
   });
@@ -716,6 +719,20 @@ describe("sidebar thread click", () => {
 });
 
 describe("project chats", () => {
+  function resetProjectChats(stack: DisposableStack) {
+    const expanded = useUiStateStore.getState().projectExpandedById;
+    stack.defer(() => useUiStateStore.setState({ projectExpandedById: expanded }));
+    useUiStateStore.setState({ projectExpandedById: {} });
+    for (const section of ["pinned", "projects", "recents"]) {
+      const key = `t3code:sidebar:${section}-expanded`;
+      const previous = localStorage.getItem(key);
+      stack.defer(() =>
+        previous === null ? localStorage.removeItem(key) : localStorage.setItem(key, previous),
+      );
+      localStorage.removeItem(key);
+    }
+  }
+
   it("loads a folder with only older chats on demand and limits the request to that project", async () => {
     using _view = selectView(DEFAULT_CLIENT_SETTINGS);
     using stack = new DisposableStack();
@@ -760,19 +777,22 @@ describe("project chats", () => {
         ]),
       };
     });
-    const expanded = useUiStateStore.getState().projectExpandedById;
-    stack.defer(() => useUiStateStore.setState({ projectExpandedById: expanded }));
+    resetProjectChats(stack);
     await using screen = await render(
       <SidebarProvider>
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
       </SidebarProvider>,
     );
+    await screen.getByRole("button", { name: "Projects", exact: true }).click();
     expect(screen.container.querySelectorAll("[data-project-folder]")).toHaveLength(1);
+    await screen.getByRole("button", { name: "Older research", exact: true }).click();
     expect(requested).not.toHaveBeenCalled();
     await screen.getByRole("button", { name: "Show 1 more" }).click();
     expect(requested).toHaveBeenCalledWith([{ environmentId, projectIds: [projectId] }]);
     vi.mocked(useQuietThreadShells).mockReturnValue([imported]);
-    await act(() => useUiStateStore.setState({ projectExpandedById: { ...expanded } }));
+    await act(() =>
+      useUiStateStore.setState((s) => ({ projectExpandedById: { ...s.projectExpandedById } })),
+    );
     await expect.element(screen.getByText("Prior research").first()).toBeInTheDocument();
     await expect
       .poll(() => screen.container.querySelector('[data-sidebar-row$=":history"]'))
@@ -844,8 +864,7 @@ describe("project chats", () => {
         ],
       ]),
     );
-    const expanded = useUiStateStore.getState().projectExpandedById;
-    stack.defer(() => useUiStateStore.setState({ projectExpandedById: expanded }));
+    resetProjectChats(stack);
     await using screen = await render(
       <SidebarProvider>
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
@@ -861,6 +880,19 @@ describe("project chats", () => {
       );
     await expect.element(screen.getByText("Literature review").first()).toBeInTheDocument();
     expect(screen.container.querySelector('[data-sidebar-row="shelf:settled"]')).toBeNull();
+    const visibleTitles = () =>
+      rows().map((row) => names.find((title) => row.textContent?.includes(title)));
+    expect(visibleTitles()).toEqual(
+      history.filter((thread) => !thread.pinnedAt).map((thread) => thread.title),
+    );
+    const pinned = screen.getByRole("button", { name: "Pinned", exact: true });
+    const projects = screen.getByRole("button", { name: "Projects", exact: true });
+    await pinned.click();
+    await projects.click();
+    await userEvent.click(folder());
+    expect(rows()).toHaveLength(7);
+    expect(rows().filter((row) => row.textContent?.includes("Keyboard shortcuts"))).toHaveLength(1);
+    await pinned.click();
     expect(rows().map((row) => row.dataset.sidebarSection)).toEqual([
       "active",
       "settled",
@@ -869,9 +901,8 @@ describe("project chats", () => {
       "active",
       "settled",
     ]);
-    expect(rows().map((row) => names.find((title) => row.textContent?.includes(title)))).toEqual(
-      names.slice(0, 6),
-    );
+    expect(visibleTitles()).toEqual(names.slice(0, 6));
+    await screen.getByRole("button", { name: "Recents", exact: true }).click();
     await userEvent.click(folder());
     expect(rows()).toHaveLength(0);
     await userEvent.click(folder());

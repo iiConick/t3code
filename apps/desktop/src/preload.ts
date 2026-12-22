@@ -287,6 +287,17 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.invoke(IpcChannels.CANCEL_PROVIDER_AUTH_CALLBACK_CHANNEL, url),
   startFileDrag: (input) => ipcRenderer.invoke(IpcChannels.START_FILE_DRAG_CHANNEL, input),
   openExternal: (url: string) => ipcRenderer.invoke(IpcChannels.OPEN_EXTERNAL_CHANNEL, url),
+  ...(clientPlatform === "win32"
+    ? {
+        skydive: {
+          isInstalled: () => ipcRenderer.invoke(IpcChannels.SKYDIVE_CHANNEL, "check"),
+          open: () =>
+            navigator.userActivation.isActive
+              ? ipcRenderer.invoke(IpcChannels.SKYDIVE_CHANNEL, "open")
+              : Promise.resolve(false),
+        },
+      }
+    : {}),
   readMedia: (url: string) => ipcRenderer.invoke(IpcChannels.READ_MEDIA_CHANNEL, url),
   writeClipboardPng: (png: Uint8Array) =>
     ipcRenderer.invoke(IpcChannels.WRITE_CLIPBOARD_PNG_CHANNEL, png),

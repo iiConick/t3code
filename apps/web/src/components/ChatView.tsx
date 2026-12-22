@@ -1,3 +1,4 @@
+import { ProjectToolsProvider } from "./chat/ProjectTools";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
@@ -169,6 +170,8 @@ import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type SetStateAction,
+  lazy,
+  Suspense,
   use,
   useEffect,
   useLayoutEffect,
@@ -185,7 +188,6 @@ import {
   useSideChatCitationReveal,
 } from "../lib/assistantCitationNavigation";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
-import { useStore } from "zustand";
 import { shallow } from "zustand/vanilla/shallow";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -229,11 +231,7 @@ import {
 import { isPreviewSupportedInRuntime } from "../previewStateStore";
 import { ThreadPreviewMiniPlayerHost } from "./preview/ThreadPreviewMiniPlayerHost";
 import { useThreadPreviewCanvasSource } from "./preview/threadPreviewMiniPlayerState";
-import {
-  createChatCanvasStore,
-  resolveChatCanvasModel,
-  selectCanvasMeasurements,
-} from "./chat/canvasStore";
+import { createChatCanvasStore } from "./chat/canvasStore";
 import { usePreviewSession } from "./preview/usePreviewSession";
 
 import {
@@ -490,6 +488,7 @@ import {
   makeThreadErrorSetter,
 } from "./ChatView.logic";
 
+const DraftWidgets = lazy(() => import("./dashboard/DraftWidgets"));
 const EMPTY_PROVIDERS: ServerProvider[] = [];
 const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
   "preparing",
@@ -2033,6 +2032,7 @@ export default function ChatView(props: ChatViewProps) {
     backgroundSubmissionPending,
     hasWorktreeSetupCard: worktreeSetup !== null,
   });
+  const showDraftWidgets = isDraftHeroState && !embedded && activeProject !== null;
   const {
     transitionGroupRef: draftHeroTransitionGroupRef,
     composerAnchorRef: draftHeroComposerAnchorRef,
@@ -2110,7 +2110,7 @@ export default function ChatView(props: ChatViewProps) {
     environmentById.get(openInEnvironmentId)?.serverConfig?.availableEditors ?? [];
   const hostEnvironmentId = useAtomValue(hostEnvironmentIdAtom);
   const remoteOpenState = useRemoteOpenState(openInEnvironmentId);
-  const showOpenInPicker = shouldShowOpenInPicker({
+  const editorShortcutAvailable = shouldShowOpenInPicker({
     activeProjectName: activeProject?.title,
     activeThreadEnvironmentId: openInEnvironmentId,
     primaryEnvironmentId: primaryEnvironment?.environmentId ?? null,
@@ -2118,7 +2118,7 @@ export default function ChatView(props: ChatViewProps) {
     remoteOpenMode: remoteOpenState.mode,
   });
   useOpenFavoriteEditorShortcut({
-    enabled: showOpenInPicker && !backgroundThread,
+    enabled: editorShortcutAvailable && !backgroundThread,
     environmentId: openInEnvironmentId,
     keybindings,
     availableEditors,
@@ -2332,6 +2332,13 @@ export default function ChatView(props: ChatViewProps) {
     scheduleComposerFocusStable();
   };
   const insertArtifactTemplateStable = useStableCallback(insertArtifactTemplate);
+  const askAboutWidget = useStableCallback((question: string) => {
+    if (!composerRef.current?.insertTextAtEnd(question, { ensureLeadingBoundary: true })) {
+      toastManager.add({ type: "error", title: gt`Unable to add to chat` });
+      return;
+    }
+    scheduleComposerFocusStable();
+  });
   const sendAppMessage = async (text: string) => {
     if (!isServerThread || activeThreadId === null) {
       throw new Error(gt`Messages from apps need a started thread.`);
@@ -2409,23 +2416,7 @@ export default function ChatView(props: ChatViewProps) {
       ? activePreviewMiniPlayer
       : null;
   const canvasPreview = useThreadPreviewCanvasSource(activeThreadRef, shownPreviewMiniPlayer);
-  const detailsCardThread = embedded ? null : activeThreadRef;
-  const threadPanelInlineOpen = useRightPanelStore((state) =>
-    selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, detailsCardThread, "inline"),
-  );
-  // Selects only the mode, so canvas resizes rerender the chat view only when the
-  // card switches presentation.
-  const threadPanelPresentation = useStore(
-    chatCanvasStore,
-    (state) =>
-      resolveChatCanvasModel({
-        measurements: selectCanvasMeasurements(state, rightPanelOpen),
-        detailsCardMeasurement: state.detailsCardMeasurement,
-        threadRef: detailsCardThread,
-        preview: canvasPreview,
-        detailsCardInlineOpen: threadPanelInlineOpen,
-      }).detailsCardMode,
-  );
+  const threadPanelPresentation = "popover";
   const threadPanelOpen = useRightPanelStore((state) =>
     selectThreadPanelOpen(
       state.threadPanelVisibilityByThreadKey,
@@ -3599,13 +3590,15 @@ export default function ChatView(props: ChatViewProps) {
         : null,
     routeKey: routeThreadKey,
     threadId: isServerThread ? activeThreadId : null,
+    // ChatView's scroll timeline can omit assistant rows. Use the committed exchange.
+    messages: serverProjection?.messages ?? [],
     finished:
       activeLatestRun?.status === "completed" && latestRunSettled ? activeLatestRun.runId : null,
     newChat:
       isLocalDraftThread || (isServerThread && !threadDetailLoading && activeMessageCount === 0),
   });
   const { onSend, captureDetachedSend } = useComposerSend({
-    pinnedContext: brain.pins,
+    readPinnedContext: brain.readPins,
     environmentId,
     workspaceMissing: missingWorkspace !== null,
     routeThreadKey,
@@ -4194,7 +4187,7 @@ export default function ChatView(props: ChatViewProps) {
             }}
             store={chatCanvasStore}
             rightPanelOpen={rightPanelOpen}
-            threadRef={detailsCardThread}
+            threadRef={null}
             preview={canvasPreview}
             detailsCardTopInset={isThreadFindActive ? THREAD_FIND_BAR_RESERVED_HEIGHT : 0}
             composerOverlayElement={isDraftHeroState ? null : composerOverlayElement}
@@ -4372,17 +4365,30 @@ export default function ChatView(props: ChatViewProps) {
               inert={isRevertingCheckpoint}
               data-chat-composer-overlay="true"
               className={
-                isDraftHeroState
-                  ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
-                  : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2"
+                showDraftWidgets
+                  ? "pointer-events-none absolute inset-0 z-20 flex min-h-0 flex-col"
+                  : isDraftHeroState
+                    ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
+                    : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2"
               }
             >
-              <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">
+              {showDraftWidgets ? (
+                <div className="chat-composer-lane pointer-events-auto @container min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                  <Suspense fallback={null}>
+                    <DraftWidgets
+                      key={activeProjectKey}
+                      project={activeProject}
+                      ask={askAboutWidget}
+                    />
+                  </Suspense>
+                </div>
+              ) : null}
+              <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full shrink-0">
                 <div
                   data-chat-composer-stack="true"
                   className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
                 >
-                  {isDraftHeroState ? (
+                  {isDraftHeroState && !showDraftWidgets ? (
                     <div className="absolute inset-x-0 bottom-full">
                       <div
                         // The dictation level pill floats in the same spot, so the headline steps up for it.
@@ -4507,7 +4513,8 @@ export default function ChatView(props: ChatViewProps) {
                                 isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
                                 scrollToEndShown={showScrollToBottom && !isThreadFindActive}
                                 bannerItems={
-                                  isDraftHeroState || composerBannerItems.length === 0
+                                  (isDraftHeroState && !showDraftWidgets) ||
+                                  composerBannerItems.length === 0
                                     ? EMPTY_COMPOSER_BANNER_ITEMS
                                     : composerBannerItems
                                 }
@@ -4690,7 +4697,7 @@ export default function ChatView(props: ChatViewProps) {
                           </div>
                         </div>
                       </ComposerSurface.Shell>
-                      {isDraftHeroState && composerBannerItems.length > 0 ? (
+                      {isDraftHeroState && !showDraftWidgets && composerBannerItems.length > 0 ? (
                         // Out of flow, like the headline, so a notice never moves the centered composer.
                         // Short windows keep the notice in flow so it can use the space above.
                         <div className="absolute inset-x-0 top-full flex flex-col gap-1 pt-4 [@media(max-height:34rem)]:static">
@@ -4742,16 +4749,6 @@ export default function ChatView(props: ChatViewProps) {
                   activeProjectScripts={activeProject ? activeProjectScripts : undefined}
                   preferredScriptId={
                     activeProject ? (lastInvokedScriptByProjectId[activeProject.id] ?? null) : null
-                  }
-                  keybindings={keybindings}
-                  availableEditors={availableEditors}
-                  showOpenInPicker={showOpenInPicker}
-                  openInShortcutEnabled={
-                    !(
-                      rightPanelOpen &&
-                      renderedRightPanelSurface?.kind === "file" &&
-                      renderedRightPanelSurface.attachment === undefined
-                    )
                   }
                   gitCwd={gitCwd}
                   workspaceMutationId={workspaceRevision.revision}
@@ -4984,7 +4981,7 @@ export default function ChatView(props: ChatViewProps) {
             return true;
           }}
         >
-          {content}
+          <ProjectToolsProvider>{content}</ProjectToolsProvider>
         </ProjectBrainProvider>
       </SkillStudioProvider>
     </FileMetadataThreadProvider>

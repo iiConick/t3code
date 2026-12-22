@@ -12,9 +12,10 @@ import { textDirection } from "~/textDirection";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useUiStateStore } from "../../uiStateStore";
-import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
+import { resolveSidebarFolderDot } from "../Sidebar.logic";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
+import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const PROJECT_DRAG_TYPE = "application/x-t3-project-folder";
@@ -22,8 +23,8 @@ const PROJECT_DRAG_TYPE = "application/x-t3-project-folder";
 const FOLDER_DOT_CLASS_NAME = {
   attention: "bg-warning",
   failed: "bg-error",
-  unread: "bg-success",
-  working: "bg-info",
+  unread: "bg-info",
+  working: "border border-sidebar-muted-foreground",
 } as const;
 
 const FOLDER_DOT_LABEL = {
@@ -42,13 +43,77 @@ export function sidebarFolderRowId(projectKey: string) {
   return `folder:${projectKey}`;
 }
 
-/**
- * Show the chat count even when the folder is open. The dot flags hidden chats needing attention.
- */
+function HiddenChatStatus({ threads }: { threads: readonly EnvironmentThreadShell[] }) {
+  const m = useMessages();
+  const needsLocalVisits = threads.some((thread) => thread.lastVisitedAt === undefined);
+  const localVisits = useUiStateStore((state) =>
+    needsLocalVisits ? state.threadLastVisitedAtById : null,
+  );
+  const dot = resolveSidebarFolderDot(
+    localVisits === null
+      ? threads
+      : threads.map((thread) => {
+          if (thread.lastVisitedAt !== undefined) return thread;
+          const local =
+            localVisits[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))];
+          return local ? { ...thread, lastVisitedAt: local } : thread;
+        }),
+  );
+  return dot ? (
+    <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
+      <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
+    </span>
+  ) : null;
+}
+
+export function ProjectChatSectionHeader(props: {
+  section: "pinned" | "projects" | "recents";
+  label: string;
+  expanded: boolean;
+  onToggle: () => void;
+  onAddProject?: () => void;
+  hiddenThreads?: readonly EnvironmentThreadShell[];
+}) {
+  const gt = useGT();
+  const rowId = `shelf:${props.section}`;
+  return (
+    <li className="group/chat-section mt-3 flex list-none items-center first:mt-1">
+      <CollapsibleSectionHeader
+        variant="sidebar"
+        data-sidebar-row={rowId}
+        expanded={props.expanded}
+        onClick={props.onToggle}
+        accessory={
+          props.hiddenThreads?.length ? <HiddenChatStatus threads={props.hiddenThreads} /> : null
+        }
+      >
+        {props.label}
+      </CollapsibleSectionHeader>
+      {props.onAddProject ? (
+        <span className="me-1 flex shrink-0 opacity-0 group-hover/chat-section:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+          <SharedTooltipTrigger
+            label={gt`Add project`}
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost-muted"
+                data-sidebar-action-for={rowId}
+                aria-label={gt`Add project`}
+                onClick={props.onAddProject}
+              />
+            }
+          >
+            <PlusIcon aria-hidden />
+          </SharedTooltipTrigger>
+        </span>
+      ) : null}
+    </li>
+  );
+}
+
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
   collapsed: boolean;
-  totalCount?: number;
   hiddenThreads: readonly EnvironmentThreadShell[];
   onDragProject: ((key: string | null) => void) | undefined;
   draggedProject: SidebarProjectSnapshot | undefined;
@@ -62,7 +127,6 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   ) => void;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const { group, collapsed, hiddenThreads } = props;
   const [dragOver, setDragOver] = useState(false);
   const [cutOffName, setCutOffName] = useState<string | null>(null);
@@ -73,31 +137,12 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
     folderSection(props.draggedProject) === folderSection(group);
   if (dragOver && !canDrop) setDragOver(false);
   const rowId = sidebarFolderRowId(group.projectKey);
-  const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const hasHiddenThreads = hiddenThreads.length > 0;
-  const dot = hasHiddenThreads
-    ? resolveSidebarFolderDot(
-        hiddenThreads.map((thread) => ({
-          ...thread,
-          lastVisitedAt: resolveThreadLastVisitedAt(
-            thread.lastVisitedAt,
-            localLastVisitedAtById[
-              scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))
-            ],
-          ),
-        })),
-      )
-    : null;
-  const count = props.totalCount ?? hiddenThreads.length;
-  const hasCount = count > 0;
   return (
-    <li
-      data-testid="sidebar-project-folder"
-      className="group/project-folder relative mt-2 list-none first:mt-0"
-    >
+    <li data-testid="sidebar-project-folder" className="group/project-folder relative list-none">
       <button
         type="button"
         data-sidebar-row={rowId}
+        data-sidebar-parent="shelf:projects"
         data-project-folder={group.projectKey}
         aria-expanded={!collapsed}
         draggable={!!props.onDragProject}
@@ -170,35 +215,16 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             className="size-3 shrink-0 text-sidebar-muted-foreground"
           />
         ) : null}
-        {dot ? (
-          <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
-            <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
-          </span>
-        ) : null}
-        {/* Widens to the new-thread button while it shows; empty, it also gives back its flex gap. */}
-        <span
-          className={cn(
-            "flex min-w-0 shrink-0 justify-end group-hover/project-folder:min-w-4 group-has-[[data-sidebar-action-for]:focus]/project-folder:min-w-4 pointer-coarse:min-w-4",
-            !hasCount &&
-              "-ml-2.5 group-hover/project-folder:ml-0 group-has-[[data-sidebar-action-for]:focus]/project-folder:ml-0 pointer-coarse:ml-0",
-          )}
-        >
-          {hasCount ? (
-            <span className="text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
-              {count}
-            </span>
-          ) : null}
-        </span>
+        {hiddenThreads.length > 0 ? <HiddenChatStatus threads={hiddenThreads} /> : null}
         <ChevronDownIcon
           aria-hidden
           className={cn(
-            "size-3 shrink-0 text-sidebar-muted-foreground transition-transform",
+            "size-3 shrink-0 text-sidebar-muted-foreground motion-safe:transition-transform group-hover/project-folder:ms-6 group-has-[[data-sidebar-action-for]:focus]/project-folder:ms-6 pointer-coarse:ms-6",
             collapsed && "-rotate-90",
           )}
         />
       </button>
-      {/* Sits over the count, which hides on hover or focus, and left of the chevron. */}
-      <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
+      <span className="absolute inset-y-0 end-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
         <SharedTooltipTrigger
           render={
             <Button

@@ -1,0 +1,525 @@
+{
+  "patch": {
+    "topic": "coding agents",
+    "checked": 1797663341091,
+    "items": [
+      {
+        "title": "Require separate approval when retrying a sandboxed command without sandbox restrictions.",
+        "label": "codex v0.179.0",
+        "url": "https://github.com/openai/codex/releases/tag/rust-v0.179.0",
+        "date": 1797547918000
+      },
+      {
+        "title": "Restore MCP tools on subsequent turns after temporary HTTP startup failures.",
+        "label": "codex v0.179.0",
+        "url": "https://github.com/openai/codex/releases/tag/rust-v0.179.0",
+        "date": 1797547918000
+      },
+      {
+        "title": "Keep mouse-wheel scrolling working when TUI mouse capture is disabled.",
+        "label": "codex v0.179.0",
+        "url": "https://github.com/openai/codex/releases/tag/rust-v0.179.0",
+        "date": 1797547918000
+      },
+      {
+        "title": "Fix pasting clipboard images that are available only as PNGs in WSL.",
+        "label": "codex v0.179.0",
+        "url": "https://github.com/openai/codex/releases/tag/rust-v0.179.0",
+        "date": 1797547918000
+      },
+      {
+        "title": "Prevent duplicate or incomplete replies from appearing after reconnecting to Cloud threads.",
+        "label": "codex v0.179.0",
+        "url": "https://github.com/openai/codex/releases/tag/rust-v0.179.0",
+        "date": 1797547918000
+      }
+    ],
+    "sample": 5
+  },
+  "discover": {
+    "topic": "coding agents",
+    "checked": 1797663341497,
+    "items": [
+      {
+        "title": "Coding Agents (Don't) Adhere to Process Requirements",
+        "label": "arXiv",
+        "url": "https://arxiv.org/abs/2612.12229",
+        "date": 1796688000000,
+        "result": "Even under the original ones, the four models follow only 38.4%-52.5% of the evaluated requirements on average."
+      },
+      {
+        "title": "Are AI Coding-Agent Instruction Files Being Weaponised? A Census of 1.47 Million Files and a Test of Eight Coding Agents",
+        "label": "preprint",
+        "url": "https://doi.org/10.20944/preprints202611.3179.v1",
+        "date": 1795996800000,
+        "result": "Hidden text appears in 6.2% of them, no more often than in README and CONTRIBUTING files (6.6%), and is almost always harmless."
+      },
+      {
+        "title": "Takt – Run more coding agents without slowing down your computer",
+        "label": "Hacker News",
+        "url": "https://news.ycombinator.com/item?id=50922152",
+        "date": 1797439649000
+      },
+      {
+        "title": "PolyAct – A coding agent that works on multiple tasks in parallel",
+        "label": "Hacker News",
+        "url": "https://news.ycombinator.com/item?id=50926652",
+        "date": 1797457448000
+      },
+      {
+        "title": "VideoGeneralist: Coding Agents Are Strong Video Reasoners",
+        "label": "arXiv",
+        "url": "https://arxiv.org/abs/2612.23244",
+        "date": 1797206400000,
+        "result": "With learned skills, VideoGeneralist achieves 65.6% accuracy on CrossVid, surpassing the prior best method by 2.7 percentage points."
+      },
+      {
+        "title": "GABBE: An Engineering Kit for AI Coding Agents",
+        "label": "preprint",
+        "url": "https://doi.org/10.20944/preprints202611.2597.v1",
+        "date": 1795564800000,
+        "result": "With the strongest model the share fell from 29% to 12%, and leaks of a planted secret stopped."
+      },
+      {
+        "title": "DevBeacon – See which AI coding agents need you, from the Mac notch",
+        "label": "Hacker News",
+        "url": "https://news.ycombinator.com/item?id=50891117",
+        "date": 1797261328000
+      },
+      {
+        "title": "Gremlins – Go mutation testing that a coding agent can run end to end",
+        "label": "Hacker News",
+        "url": "https://news.ycombinator.com/item?id=50900859",
+        "date": 1797308051000
+      }
+    ],
+    "sample": 8
+  },
+  "pulse": {
+    "topic": "coding agents",
+    "checked": 1797663342091,
+    "items": [
+      {
+        "title": "[Dots] GPT-6.3 Astra is listed but native cloud subagent launch is rejected",
+        "label": "codex #68860",
+        "url": "https://github.com/openai/codex/issues/68860",
+        "date": 1797517321000
+      },
+      {
+        "title": "Account-specific persistent 'Selected model is at capacity' with 306-374s server_overloaded backoff after first turn (Plus + Credits)",
+        "label": "codex #67447",
+        "url": "https://github.com/openai/codex/issues/67447",
+        "date": 1797076140000
+      },
+      {
+        "title": "Account-specific 'Selected model is at capacity' with 300-380s server_overloaded backoff after a successful first sampling step (Pro, usage 1%, 57 hits in one day, 12-model matrix; fingerpri",
+        "label": "codex #67455",
+        "url": "https://github.com/openai/codex/issues/67455",
+        "date": 1797078457000
+      },
+      {
+        "title": "Weekly Codex allowance depleted within hours instead of 5–6 days (December 2026)",
+        "label": "codex #67784",
+        "url": "https://github.com/openai/codex/issues/67784",
+        "date": 1797211336000
+      },
+      {
+        "title": "Since VS Code extension 2.1.346, tool results (Bash) are 3–7× larger and context grows ~2.4× faster per call; rolling back to 2.1.339 restores normal behaviour",
+        "label": "claude-code #116934",
+        "url": "https://github.com/anthropics/claude-code/issues/116934",
+        "date": 1797200334000
+      },
+      {
+        "title": "[Pro 500] Persistent server_overloaded after tool execution — Windows Desktop and CLI fail despite 90%+ remaining usage, Web works",
+        "label": "codex #67404",
+        "url": "https://github.com/openai/codex/issues/67404",
+        "date": 1797061552000
+      },
+      {
+        "title": "Account-specific server_overloaded / \"Selected model is at capacity\" in Codex after incident resolved",
+        "label": "codex #68096",
+        "url": "https://github.com/openai/codex/issues/68096",
+        "date": 1797304436000
+      },
+      {
+        "title": "Codex weekly usage after Chat/Work merge: 51% fewer tokens at 12% used despite lower Max effort share, plus early reset",
+        "label": "codex #68137",
+        "url": "https://github.com/openai/codex/issues/68137",
+        "date": 1797321299000
+      },
+      {
+        "title": "Desktop (Windows): usage ring next to the model picker gone since Dec 13 web update",
+        "label": "claude-code #116860",
+        "url": "https://github.com/anthropics/claude-code/issues/116860",
+        "date": 1797176518000
+      },
+      {
+        "title": "[Windows] Skydive shows “Couldn’t load saved tasks” when profile ACLs grant FILE_DELETE_CHILD",
+        "label": "codex #69243",
+        "url": "https://github.com/openai/codex/issues/69243",
+        "date": 1797631346000
+      },
+      {
+        "title": "Skydive: every task fails with \"Couldn't connect to Skydive\" on macOS (TimeoutError Code 23)",
+        "label": "codex #68518",
+        "url": "https://github.com/openai/codex/issues/68518",
+        "date": 1797420959000
+      },
+      {
+        "title": "[Windows] Skydive fails to open with “Unexpected Skydive process” when the Store package is on a secondary drive",
+        "label": "codex #69290",
+        "url": "https://github.com/openai/codex/issues/69290",
+        "date": 1797644897000
+      },
+      {
+        "title": "Astra 6.3 persistent immediately dies due to \"security\" when I ask it to reproduce an issue, so I can fix it and then verify the fix",
+        "label": "codex #67402",
+        "url": "https://github.com/openai/codex/issues/67402",
+        "date": 1797061004000
+      },
+      {
+        "title": "[Pro 20x] Persistent \"Selected model is at capacity\" (server_overloaded, 300-360s backoff) across GPT-6 models & 3 regions for 3+ days with 99% usage remaining",
+        "label": "codex #67494",
+        "url": "https://github.com/openai/codex/issues/67494",
+        "date": 1797091247000
+      },
+      {
+        "title": "GPT-6.3 Astra uses the weekly limit at the same per-token rate as GPT-6.2 Astra on Pro (measured 1.06x, documented about 0.33x)",
+        "label": "codex #67942",
+        "url": "https://github.com/openai/codex/issues/67942",
+        "date": 1797262639000
+      },
+      {
+        "title": "Windows Desktop App Does Not Proactively Generate Intelligent UI Like iOS and Web",
+        "label": "codex #67411",
+        "url": "https://github.com/openai/codex/issues/67411",
+        "date": 1797064069000
+      },
+      {
+        "title": "Persistent \"Selected model is at capacity\" and Reconnecting 1/5 across models",
+        "label": "codex #67459",
+        "url": "https://github.com/openai/codex/issues/67459",
+        "date": 1797079385000
+      },
+      {
+        "title": "Account-specific Codex reconnecting and model discovery timeouts across multiple devices",
+        "label": "codex #68442",
+        "url": "https://github.com/openai/codex/issues/68442",
+        "date": 1797399792000
+      },
+      {
+        "title": "[ChatGPT Projects][Windows + Web] Existing project stuck on GPT-6.2 Sol Instant; higher effort locked",
+        "label": "codex #68580",
+        "url": "https://github.com/openai/codex/issues/68580",
+        "date": 1797437093000
+      },
+      {
+        "title": "Codex unusable: \"Selected model is at capacity\" / server_overloaded, Sampling, reconnect and compaction failures — Windows, Linux; macOS won't launch",
+        "label": "codex #68194",
+        "url": "https://github.com/openai/codex/issues/68194",
+        "date": 1797339227000
+      },
+      {
+        "title": "Severe account-specific Codex response delays across multiple PCs (GPT-6.1 Sol / GPT-6.2 Sol)",
+        "label": "codex #67626",
+        "url": "https://github.com/openai/codex/issues/67626",
+        "date": 1797145783000
+      },
+      {
+        "title": "[Pro] GPT-6.3 Astra returns unsupported 'disabled' parameter, while other models repeatedly fail with capacity errors",
+        "label": "codex #67687",
+        "url": "https://github.com/openai/codex/issues/67687",
+        "date": 1797168732000
+      },
+      {
+        "title": "Codex Desktop (Windows) continuously fails with \"Selected model is at capacity\" and \"Server busy, reconnecting\" on GPT-6.3 Astra",
+        "label": "codex #68105",
+        "url": "https://github.com/openai/codex/issues/68105",
+        "date": 1797306843000
+      },
+      {
+        "title": "Windows: uploaded WEBP screenshots cannot be read in Codex",
+        "label": "codex #67676",
+        "url": "https://github.com/openai/codex/issues/67676",
+        "date": 1797165834000
+      },
+      {
+        "title": "[Windows] GPT-6.3 Astra follow-up sampling returns server_overloaded after tool execution",
+        "label": "codex #67592",
+        "url": "https://github.com/openai/codex/issues/67592",
+        "date": 1797127576000
+      },
+      {
+        "title": "Auto-compaction repeatedly round-trips ~85 MB of inline base64 input_audio within a long turn, causing multi-GB network usage and 4.2 GB rollout JSONL bloat",
+        "label": "codex #67470",
+        "url": "https://github.com/openai/codex/issues/67470",
+        "date": 1797083999000
+      },
+      {
+        "title": "Skydive setup does not recognize enabled device control on macOS 27.3 build 26C5035r",
+        "label": "codex #68316",
+        "url": "https://github.com/openai/codex/issues/68316",
+        "date": 1797365772000
+      },
+      {
+        "title": "Persistent \"Selected model is at capacity\" (server_overloaded, 300-370s delay) across all models on Pro subscription",
+        "label": "codex #68463",
+        "url": "https://github.com/openai/codex/issues/68463",
+        "date": 1797405440000
+      },
+      {
+        "title": "Inconsistent safety refusals and loss of context during authorized embedded systems development",
+        "label": "codex #68639",
+        "url": "https://github.com/openai/codex/issues/68639",
+        "date": 1797452332000
+      },
+      {
+        "title": "Crossing the 64 MiB tool audio limit triggers repeated full-history uploads on a healthy WebSocket",
+        "label": "codex #67527",
+        "url": "https://github.com/openai/codex/issues/67527",
+        "date": 1797098253000
+      },
+      {
+        "title": "Repeated \"Selected model is at capacity\" on Pro account despite ample quota — suspected account-level throttling",
+        "label": "codex #68870",
+        "url": "https://github.com/openai/codex/issues/68870",
+        "date": 1797518840000
+      },
+      {
+        "title": "Pro subscription: every Codex turn fails with server_overloaded (~359 s retries) since 2026-12-15, 1% of weekly limit used",
+        "label": "codex #68536",
+        "url": "https://github.com/openai/codex/issues/68536",
+        "date": 1797425798000
+      },
+      {
+        "title": "Account-specific \"Selected model is at capacity\" on all models (other accounts work on same machine)",
+        "label": "codex #68818",
+        "url": "https://github.com/openai/codex/issues/68818",
+        "date": 1797508131000
+      },
+      {
+        "title": "GPT-6.3 Astra High: Severe usage limit regression after launch — 20% of 5-hour quota consumed in 1 minute",
+        "label": "codex #67899",
+        "url": "https://github.com/openai/codex/issues/67899",
+        "date": 1797248045000
+      },
+      {
+        "title": "Desktop (Windows): Context card missing from the session panel",
+        "label": "claude-code #116970",
+        "url": "https://github.com/anthropics/claude-code/issues/116970",
+        "date": 1797221172000
+      },
+      {
+        "title": "ChatGPT Work: inconsistent approval policies, missing \"Approve for me\" and Windows sandbox execution failure",
+        "label": "codex #68231",
+        "url": "https://github.com/openai/codex/issues/68231",
+        "date": 1797346865000
+      },
+      {
+        "title": "Desktop app tools fail across chats with MCP -32000: Codex app tool request failed",
+        "label": "codex #67776",
+        "url": "https://github.com/openai/codex/issues/67776",
+        "date": 1797205067000
+      },
+      {
+        "title": "error “Selected model is at capacity. Please try a different model.” occurs for every model",
+        "label": "codex #68241",
+        "url": "https://github.com/openai/codex/issues/68241",
+        "date": 1797349072000
+      },
+      {
+        "title": "Constant \"Selected model is at capacity\" errors across all models (Sol/Terra/Luna), reconnects exhaust 5/5, tasks die after 30–100+ minutes",
+        "label": "codex #67623",
+        "url": "https://github.com/openai/codex/issues/67623",
+        "date": 1797144194000
+      },
+      {
+        "title": "CLI model picker mixes spaces and hyphens in GPT display names",
+        "label": "codex #68465",
+        "url": "https://github.com/openai/codex/issues/68465",
+        "date": 1797406840000
+      },
+      {
+        "title": "Desktop: Workspace routing unavailable / 432 for fresh Personal ChatGPT account; CLI and Doctor are healthy",
+        "label": "codex #67686",
+        "url": "https://github.com/openai/codex/issues/67686",
+        "date": 1797168360000
+      },
+      {
+        "title": "[Regression] /resume defaults to All and cannot switch to Cwd in v0.178.0",
+        "label": "codex #68385",
+        "url": "https://github.com/openai/codex/issues/68385",
+        "date": 1797387480000
+      },
+      {
+        "title": "Severe usage quota depletion and overnight deductions without active usage — ChatGPT Plus",
+        "label": "codex #68377",
+        "url": "https://github.com/openai/codex/issues/68377",
+        "date": 1797385785000
+      },
+      {
+        "title": "CODEX DayBreak Loop of Doom",
+        "label": "codex #67767",
+        "url": "https://github.com/openai/codex/issues/67767",
+        "date": 1797202316000
+      },
+      {
+        "title": "GPT-6.3 Astra: Repeated instruction violations, unauthorized changes, premature task termination, and excessive usage consumption",
+        "label": "codex #68831",
+        "url": "https://github.com/openai/codex/issues/68831",
+        "date": 1797511376000
+      },
+      {
+        "title": "Persistent caching: 95.6% uncached input when resuming an existing conversation, followed by significant usage deduction",
+        "label": "codex #68640",
+        "url": "https://github.com/openai/codex/issues/68640",
+        "date": 1797452347000
+      },
+      {
+        "title": "5-Hour Limit Hit Immediately After Reset With Low Usage",
+        "label": "claude-code #116946",
+        "url": "https://github.com/anthropics/claude-code/issues/116946",
+        "date": 1797206474000
+      },
+      {
+        "title": "GPT-6.2 Sol is using my ChatGPT Plus five-hour allowance much faster than before",
+        "label": "codex #68344",
+        "url": "https://github.com/openai/codex/issues/68344",
+        "date": 1797375554000
+      },
+      {
+        "title": "Persistent mode on gpt-6.3-astra: 84% of turns fail with \"Request blocked.\"",
+        "label": "codex #67815",
+        "url": "https://github.com/openai/codex/issues/67815",
+        "date": 1797219575000
+      },
+      {
+        "title": "[Plus][Windows] Codex quota draining while idle — weekly limit exhausted, 84.9% \"Unknown\" usage",
+        "label": "codex #68056",
+        "url": "https://github.com/openai/codex/issues/68056",
+        "date": 1797292979000
+      },
+      {
+        "title": "[Windows][Work] Pasted screenshots arrive as attachments but the assistant cannot read them",
+        "label": "codex #67696",
+        "url": "https://github.com/openai/codex/issues/67696",
+        "date": 1797171762000
+      },
+      {
+        "title": "Goal command is not working",
+        "label": "codex #68489",
+        "url": "https://github.com/openai/codex/issues/68489",
+        "date": 1797412878000
+      },
+      {
+        "title": "[Windows] MXC CreateProcessSecurityEnvironment 0x8007000F blocks Codex Desktop and browser automation",
+        "label": "codex #67604",
+        "url": "https://github.com/openai/codex/issues/67604",
+        "date": 1797135481000
+      },
+      {
+        "title": "GPT-6.3 Astra Excessive cached context consumption and rapid rate limit depletion",
+        "label": "codex #67551",
+        "url": "https://github.com/openai/codex/issues/67551",
+        "date": 1797109650000
+      },
+      {
+        "title": "[Pro] Account-specific severe degradation across Codex Desktop, CLI, Web and ChatGPT — persistent server_overloaded, 300–375s retries, while another Plus account works normally",
+        "label": "codex #68226",
+        "url": "https://github.com/openai/codex/issues/68226",
+        "date": 1797346634000
+      },
+      {
+        "title": "[Windows] Desktop HTTP 432 \"Workspace routing is unavailable\" despite populated account_id, selected workspace, healthy CLI and web Codex",
+        "label": "codex #69204",
+        "url": "https://github.com/openai/codex/issues/69204",
+        "date": 1797617468000
+      },
+      {
+        "title": "[Windows CLI] Git Bash hangs and OpenConsole memory grows after /exit in Windows Terminal since 0.175.0",
+        "label": "codex #67632",
+        "url": "https://github.com/openai/codex/issues/67632",
+        "date": 1797149248000
+      },
+      {
+        "title": "Audio transcription aborts the entire turn with “audio transcript provider returned an incomplete batch” across media formats",
+        "label": "codex #68686",
+        "url": "https://github.com/openai/codex/issues/68686",
+        "date": 1797465774000
+      },
+      {
+        "title": "[Plus][Windows] More than 30% of usage allowance consumed after only two messages, December 14–15",
+        "label": "codex #68148",
+        "url": "https://github.com/openai/codex/issues/68148",
+        "date": 1797324660000
+      },
+      {
+        "title": "macOS 27.3 beta (26C5035r): Computer Use stuck on “Allow All Apps” despite TCC grants for Accessibility and ScreenCapture (-10009)",
+        "label": "codex #67463",
+        "url": "https://github.com/openai/codex/issues/67463",
+        "date": 1797081115000
+      },
+      {
+        "title": "[Plus][Web] Abnormally rapid GPT-6.2 Sol High usage depletion after Chat/Work merge – controlled reproduction",
+        "label": "codex #68524",
+        "url": "https://github.com/openai/codex/issues/68524",
+        "date": 1797422707000
+      },
+      {
+        "title": "VS Code Extension \"New Look\" does not fill window width.",
+        "label": "claude-code #117150",
+        "url": "https://github.com/anthropics/claude-code/issues/117150",
+        "date": 1797264883000
+      },
+      {
+        "title": "[Desktop, Windows] Permission mode dropdown replaced by a \"Plan ✕\" chip and a \"Switch to Auto\" toggle; picking a mode now needs Ctrl+Shift+M",
+        "label": "claude-code #116785",
+        "url": "https://github.com/anthropics/claude-code/issues/116785",
+        "date": 1797147755000
+      },
+      {
+        "title": "[macOS][CLI 0.177.3] Managed app-server daemon gets stuck indefinitely in draining state during long-running turns (and daemon_updates = false is ignored)",
+        "label": "codex #67538",
+        "url": "https://github.com/openai/codex/issues/67538",
+        "date": 1797104370000
+      },
+      {
+        "title": "Codex Local mode unusable: persistent server_overloaded / capacity errors across projects and models (Feedback ID 01a23b32-3dd9-7fd0-84b6-0d8be04cd4a1)",
+        "label": "codex #67410",
+        "url": "https://github.com/openai/codex/issues/67410",
+        "date": 1797063465000
+      },
+      {
+        "title": "Projects Reasoning level stuck on instant. Only model Astra six point two",
+        "label": "codex #69052",
+        "url": "https://github.com/openai/codex/issues/69052",
+        "date": 1797571403000
+      },
+      {
+        "title": "Banked full reset disappeared before its displayed expiration",
+        "label": "codex #67570",
+        "url": "https://github.com/openai/codex/issues/67570",
+        "date": 1797116646000
+      },
+      {
+        "title": "Plan Mode no longer waits for user answers and generates plans that ignore user responses",
+        "label": "codex #67670",
+        "url": "https://github.com/openai/codex/issues/67670",
+        "date": 1797162501000
+      },
+      {
+        "title": "[Plus] Repeated rapid Codex usage allowance depletion; rate limit reached during second request (December 15, 2026)",
+        "label": "codex #68161",
+        "url": "https://github.com/openai/codex/issues/68161",
+        "date": 1797329989000
+      },
+      {
+        "title": "[$200 Pro] Persistent \"Selected model is at capacity\" error despite available usage quota",
+        "label": "codex #68428",
+        "url": "https://github.com/openai/codex/issues/68428",
+        "date": 1797394205000
+      }
+    ],
+    "sample": 70
+  }
+}

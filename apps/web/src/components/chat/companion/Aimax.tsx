@@ -1,3 +1,4 @@
+import { useProjectTools } from "../ProjectTools";
 import { useGT } from "gt-react";
 import { CheckIcon, HighlighterIcon, PencilIcon, PlusIcon, WandIcon, XIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -142,6 +143,23 @@ export function Aimax({
   );
   const turn = personal?.turn;
   const count = learning.batches.filter((b) => b.review?.status !== "skipped").length;
+  const register = useProjectTools()?.setLibrary;
+  const quiet = learning.mode.temporary || learning.mode.paused;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Only expose commands while the current composer owns this project's draft.
+  useLayoutEffect(() => {
+    if (!register) return;
+    register({
+      open: setTab,
+      count,
+      quiet,
+      reviewSkill: (text) => {
+        setSource(null);
+        setEdit({ data: draftSkill(text, "", false), context: "" });
+        setTab("skills");
+      },
+    });
+    return () => register(null);
+  }, [register, count, quiet]);
   const offered = matches.filter(
     (m) => !chosen.includes(m.skill) && !excluded.includes(m.skill.id),
   );
@@ -210,25 +228,7 @@ export function Aimax({
 
   return (
     <>
-      <div
-        data-aimax=""
-        data-aimax-skills={skills.length || undefined}
-        ref={host}
-        className="col-start-1 row-start-1 flex"
-      >
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={() => setTab("dashboard")}
-          aria-label={gt`Open AIMAX`}
-        >
-          <Mark />
-          <span className="font-bold tracking-wider">AIMAX</span>
-          {count ? (
-            <span className="rounded-full bg-aimax/15 px-1.5 text-xs text-aimax">{count}</span>
-          ) : null}
-        </Button>
-      </div>
+      <div data-aimax="" data-aimax-skills={skills.length || undefined} ref={host} hidden />
       {selected ||
       chosen.length > 0 ||
       offered.length > 0 ||
@@ -374,10 +374,10 @@ export function Aimax({
                 }}
               >
                 {name === "dashboard"
-                  ? gt`Dashboard`
+                  ? gt`Project widgets`
                   : name === "skills"
-                    ? gt`Skills`
-                    : gt`Learning`}
+                    ? gt`My skills`
+                    : gt`Skill reviews`}
                 {name === "learning" && count ? (
                   <span
                     aria-hidden="true"

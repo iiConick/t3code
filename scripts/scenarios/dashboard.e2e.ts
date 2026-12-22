@@ -22,6 +22,10 @@ test(
     });
     await t3.open(thread);
     const button = (name: string) => screen.getByRole("button", name, { exact: true });
+    const dashboardOption = async (name: string) => {
+      await button("Dashboard options").click();
+      await screen.getByRole("menuitem", name, { exact: true }).click();
+    };
     const box = (name: string) => screen.getByRole("textbox", name, { exact: true });
     const tile = (id: string) => browser.locator('[data-card-id="' + id + '"]');
     const main = browser.locator('[role="main"]');
@@ -32,7 +36,7 @@ test(
       .getByText("first fixture turn complete", { exact: true })
       .first()
       .waitFor({ timeout: 30000 });
-    await button("Dashboard").first().click();
+    await button("New chat").first().click();
     await screen.getByTestId("dashboard-grid").waitFor();
     await box("Scratchpad").fill(
       "Compare the mix on headphones and speakers.\nCheck the offline export before release.",
@@ -48,7 +52,7 @@ test(
     await action("New note").waitFor();
     await browser.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
-    await button("Customize").click();
+    await dashboardOption("Customize");
     await tile("scratch").getByRole("button", "Move later").click();
     await tile("recent").getByRole("button", "Make compact").click();
     await app.screenshot("dash-customize");
@@ -89,7 +93,7 @@ test(
         ),
       ),
     ).toEqual(["recent", "tools", "starter:launch", "scratch", "starter:review"]);
-    await button("Manage dashboards").click();
+    await dashboardOption("Manage dashboards");
     await app.screenshot("dash-manage");
     await action("Copy layout").click();
     await action("Music").click();
@@ -103,7 +107,7 @@ test(
           "missing",
       ),
     ).toBe("");
-    await button("Add cards").click();
+    await nav("Add-ons").click();
     await button("Paper digest").waitFor();
     await app.screenshot("dash-gallery");
     await button("Paper digest").click();
@@ -165,7 +169,7 @@ test(
     ).toBe(0);
     await app.screenshot("dash-draft");
     await browser.keyboard.press("Control+Alt+d");
-    await button("Manage dashboards").click();
+    await dashboardOption("Manage dashboards");
     await action("New dashboard").click();
     await box("Dashboard name").fill("Research desk");
     await action("Research").click();
@@ -173,15 +177,18 @@ test(
     await action("Create dashboard").click();
     await screen.getByRole("heading", "Research desk", { exact: true }).waitFor();
     await tile("starter:experiment").waitFor();
-    await button("Manage dashboards").click();
-    await dialog.getByRole("switch", "Open the dashboard on the home page").click();
+    await dashboardOption("Manage dashboards");
+    await expect(dialog.getByRole("switch", "Open the dashboard on the home page")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     await action("Save").click();
     await app.open("/");
     await screen.getByRole("heading", "Research desk", { exact: true }).waitFor();
     await button("Skill Manager").waitFor({ timeout: 15000 });
     await button("Second Brain").waitFor();
     await app.screenshot("dash-research");
-    await button("Manage dashboards").click();
+    await dashboardOption("Manage dashboards");
     await action("Export layout").click();
     await dialog.getByRole("checkbox", "Scratchpad").click();
     await app.screenshot("dash-export");

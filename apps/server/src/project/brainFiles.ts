@@ -7,6 +7,7 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
+  AgentSessionImportSource,
   BRAIN_NOTE_LIMIT,
   BRAIN_PIN_LIMIT,
   BRAIN_TRAY_LIMIT,
@@ -36,6 +37,16 @@ const fail = (detail: string): never => {
 export const isBrainError = Schema.is(ProjectBrainError);
 const digest = (value: string) => NodeCrypto.createHash("sha256").update(value).digest("hex");
 const decodeSettings = Schema.decodeUnknownSync(Schema.fromJsonString(BrainSettings));
+const decodeHistoryLink = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      projectId: Schema.String,
+      threadId: Schema.String,
+      source: AgentSessionImportSource,
+      indexHash: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))),
+    }),
+  ),
+);
 const SETTINGS_BYTES = 2_000_000;
 const MAX_NOTES = 256;
 const MAX_LIBRARY = 1_000_000;
@@ -459,9 +470,68 @@ type Change = Exclude<
   | { action: "status" | "load" | "review" | "clip" | "history" }
 >;
 const saving = new Map<string, Promise<void>>();
+const decodeHistoryIndex = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      threadId: Schema.String,
+      projectId: Schema.String,
+      messages: Schema.Array(
+        Schema.Struct({
+          role: Schema.Literals(["user", "assistant"]),
+          text: Schema.String,
+          createdAt: Schema.String,
+        }),
+      ).check(Schema.isMinLength(1), Schema.isMaxLength(100_000)),
+    }),
+  ),
+);
+
+// Local migration records never travel with a notebook or a synced conversation.
+export async function readHistoryLink(stateDir: string, projectId: string, threadId: string) {
+  const root = await directory(stateDir, ["history-links"], false);
+  if (!root) return null;
+  const name = digest(JSON.stringify([projectId, threadId])) + ".json";
+  const record = await read(NodePath.join(root, name), 16_384);
+  if (!record) return null;
+  const link = Option.getOrUndefined(decodeHistoryLink(record.body));
+  if (!link || link.projectId !== projectId || link.threadId !== threadId) return null;
+  const source = link.source;
+  if (
+    source.provider !== "codex" ||
+    "import:" + source.providerInstanceId + ":" + source.providerSessionId !== threadId
+  )
+    return null;
+  const indexHash = link.indexHash;
+  return {
+    source,
+    index: indexHash
+      ? async () => {
+          const index = await read(NodePath.join(root, indexHash + ".index"), 32 * 1024 * 1024);
+          if (index?.revision !== indexHash) return null;
+          const value = Option.getOrUndefined(decodeHistoryIndex(index.body));
+          return value?.threadId === threadId && value.projectId === projectId
+            ? value.messages
+            : null;
+        }
+      : null,
+  };
+}
+
+// Sharing is a host setting. A notebook or a project title cannot grant itself access.
+const decodeSharing = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      owner: Schema.String,
+      folder: Schema.String,
+      readers: Schema.Array(Schema.Struct({ projectId: Schema.String, title: Schema.String })),
+    }),
+  ),
+);
+const projectKey = (id: string) => "project-" + digest(id).slice(0, 20);
+
 export function projectBrainFiles(stateDir: string, projectId: string) {
   // An opaque, stable key keeps the vault separate from git checkouts and untrusted project titles.
-  const key = "project-" + digest(projectId).slice(0, 20);
+  const key = projectKey(projectId);
   const home = NodePath.join(stateDir, "second-brain", key);
   const settingsPath = NodePath.join(home, "settings.json");
   const local = (create: boolean) => directory(stateDir, ["second-brain", key], create);
@@ -512,13 +582,54 @@ export function projectBrainFiles(stateDir: string, projectId: string) {
     }
     return result;
   }
+  async function sharing() {
+    const base = await directory(stateDir, ["second-brain"], false);
+    if (!base) return;
+    const entry = await read(NodePath.join(base, "sharing.json"), 32_768);
+    if (entry) return Option.getOrUndefined(decodeSharing(entry.body));
+  }
+  async function sharedAccess(
+    connection: BrainConnection,
+  ): Promise<Pick<BrainLibrary, "shareTargets" | "sharedNotes">> {
+    const access = await sharing();
+    if (!access) return {};
+    const matches = (c: BrainConnection) =>
+      c.kind === "folder" && c.existing && c.folder === access.folder;
+    if (access.owner === projectId)
+      return matches(connection) ? { shareTargets: access.readers.map((r) => r.title) } : {};
+    if (!access.readers.some((r) => r.projectId === projectId)) return {};
+    const base = await directory(stateDir, ["second-brain", projectKey(access.owner)], false);
+    if (!base) return {};
+    const entry = await read(NodePath.join(base, "settings.json"), SETTINGS_BYTES);
+    if (!entry) return {};
+    const owner = decodeSettings(entry.body);
+    if (!matches(owner.connection) || !owner.sharedRevisions?.length) return {};
+    const root = await resolve(owner.connection, false);
+    if (!root) return {};
+    // Read only the exact approved files. Never enumerate a personal notebook from a reader.
+    const sharedNotes: BrainNote[] = [];
+    for (const approval of owner.sharedRevisions) {
+      const item = await note(root, approval.path).catch(() => null);
+      if (item?.revision === approval.revision) sharedNotes.push(item);
+    }
+    return { sharedNotes };
+  }
   async function load(): Promise<BrainLibrary> {
     const { value, version } = await settings();
     const root = location(value.connection);
     try {
       const path = await resolve(value.connection, false);
       const data = path ? await inventory(path) : { notes: [], archive: [], skipped: 0 };
-      return { ...value, version, root, ...data, ready: path !== null, unavailable: null };
+      const access = await sharedAccess(value.connection).catch(() => ({}));
+      return {
+        ...value,
+        version,
+        root,
+        ...data,
+        ...access,
+        ready: path !== null,
+        unavailable: null,
+      };
     } catch {
       return {
         ...value,
@@ -589,6 +700,13 @@ export function projectBrainFiles(stateDir: string, projectId: string) {
         ? initial.connection
         : { ...input.connection, folder: NodePath.resolve(folder) };
     const source = location(current.connection);
+    const access = await sharing();
+    if (
+      access &&
+      projectId !== access.owner &&
+      NodePath.relative(access.folder, location(connection)) === ""
+    )
+      return fail("Open this notebook in its own project. Only shared notes are available here.");
     const dest = await prepare(connection, true);
     if (NodePath.relative(source, dest) === "") return { ...current, connection };
     if (input.copy) {
@@ -623,7 +741,7 @@ export function projectBrainFiles(stateDir: string, projectId: string) {
     const pauseNotes = (items: BrainTray["items"]) =>
       items.map((item) => (item.kind === "note" ? { ...item, enabled: false } : item));
     return input.copy
-      ? { ...current, connection }
+      ? { ...current, connection, sharedRevisions: [] }
       : {
           connection,
           pins: [],
@@ -665,6 +783,16 @@ export function projectBrainFiles(stateDir: string, projectId: string) {
     const previous = input.action === "save" ? (input.previousPath ?? input.path) : input.path;
     checkNotePath(previous);
     const pins = current.pins.filter((pin) => pin.path !== input.path && pin.path !== previous);
+    const approved = (current.sharedRevisions ?? []).filter(
+      (entry) => entry.path !== input.path && entry.path !== previous,
+    );
+    if (input.action === "save" && input.share) {
+      const access = await sharedAccess(current.connection);
+      if (!access.shareTargets?.length) return fail("Sharing is unavailable for this notebook.");
+      if (approved.length >= 8) return fail("Share up to eight notes with linked projects.");
+      approved.push({ path: input.path, revision: digest(input.body) });
+    }
+    const shared = current.sharedRevisions || approved.length ? { sharedRevisions: approved } : {};
     if (input.action === "save") {
       if (!input.body.trim() || input.body.length > BRAIN_NOTE_LIMIT || input.body.includes("\0"))
         return fail("Save a non-empty Markdown note within the editor limit.");
@@ -702,7 +830,7 @@ export function projectBrainFiles(stateDir: string, projectId: string) {
           })),
         };
         validateTray(tray);
-        const updated = { ...current, pins, tray };
+        const updated = { ...current, pins, tray, ...shared };
         if (Buffer.byteLength(JSON.stringify(updated)) > SETTINGS_BYTES)
           fail("Shorten this note path or remove an unused collection.");
         await write(dest, input.body, null, noteLimit);
@@ -733,7 +861,7 @@ export function projectBrainFiles(stateDir: string, projectId: string) {
         fail(changed);
       await NodeFSP.unlink(source);
     }
-    return { ...current, pins };
+    return { ...current, pins, ...shared };
   }
   async function persist(value: BrainSettings, next: BrainSettings, version: string) {
     const raw = JSON.stringify(next);

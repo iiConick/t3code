@@ -54,6 +54,7 @@ import { piHome, resolvePiSessionsDir } from "@t3tools/provider-pi/server/usage"
 import * as ServerSettings from "../serverSettings.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { parseGitfileTarget } from "./worktreeContainer.ts";
+import { readHistoryLink } from "./brainFiles.ts";
 import {
   createTranscriptJsonReader,
   createTranscriptJsonSelector,
@@ -270,11 +271,13 @@ export class AgentSessionScanner extends Context.Service<
     readonly scanForImport: Effect.Effect<AgentSessionScanResult, AgentSessionScanError>;
     readonly readHistory: (
       threadId: ThreadId,
+      projectId?: string,
     ) => Effect.Effect<ImportedHistory | null, AgentSessionScanError>;
     readonly recentThreads: (
       workspaceRoot: string,
       completedSources?: ReadonlyArray<AgentSessionImportSource>,
       conversationKeys?: ReadonlyArray<string>,
+      fullCodex?: boolean,
     ) => Stream.Stream<AgentSessionRecentThread, AgentSessionScanError>;
   }
 >()("t3/project/AgentSessionScanner") {}
@@ -2505,19 +2508,31 @@ export const make = Effect.gen(function* () {
     result: ImportedHistory;
     expires: number;
   } | null = null;
-  const readHistory = Effect.fn("AgentSessionScanner.readHistory")(function* (threadId: ThreadId) {
+  const readLocal = <T>(read: () => Promise<T>) =>
+    Effect.tryPromise({
+      try: read,
+      catch: (cause) => new AgentSessionScanError({ operation: "read-projects", cause }),
+    }).pipe(Effect.orElseSucceed(() => null));
+  const readHistory = Effect.fn("AgentSessionScanner.readHistory")(function* (
+    threadId: ThreadId,
+    projectId?: string,
+  ) {
     const runtime = yield* runtimes
       .getByThreadId({ threadId })
       .pipe(Effect.orElseSucceed(Option.none));
-    if (Option.isNone(runtime)) return null;
-    const payload = Option.getOrUndefined(
-      decodeImportedTranscriptPayload(runtime.value.runtimePayload),
-    );
-    const source = payload?.importedTranscripts?.find(
+    const payload = Option.isSome(runtime)
+      ? Option.getOrUndefined(decodeImportedTranscriptPayload(runtime.value.runtimePayload))
+      : undefined;
+    const imported = payload?.importedTranscripts?.find(
       (entry) =>
         entry.provider === "codex" &&
         threadId === "import:" + entry.providerInstanceId + ":" + entry.providerSessionId,
     );
+    const restored =
+      !imported && projectId && !payload?.importedTranscripts?.length
+        ? yield* readLocal(() => readHistoryLink(serverConfig.stateDir, projectId, threadId))
+        : null;
+    const source = imported ?? restored?.source;
     if (!source) return null;
     const home = (yield* resolveHomes())
       .get("codex")
@@ -2584,6 +2599,16 @@ export const make = Effect.gen(function* () {
     )
       return null;
     if (identity.size > MAX_IMPORTED_TRANSCRIPT_BYTES && !usePrefix) return null;
+    // Large local imports can have a verified text index. Check the original session first,
+    // including the provider home, actual file identity and any appended data.
+    if (sameSource && restored?.index) {
+      const messages = yield* readLocal(restored.index);
+      if (messages) {
+        const result = { messages, missingBase: false };
+        historyCache = { threadId, source, identity, result, expires: now + 300_000 };
+        return result;
+      }
+    }
     const decompression = { bytesRemaining: MAX_IMPORT_BYTES };
     const snapshot = yield* readTranscript(
       filePath,
@@ -2638,6 +2663,7 @@ export const make = Effect.gen(function* () {
     workspaceRoot: string,
     completedSources: ReadonlyArray<AgentSessionImportSource>,
     conversationKeys?: ReadonlyArray<string>,
+    fullCodex = false,
   ) {
     const selected = conversationKeys === undefined ? null : new Set(conversationKeys);
     if (selected?.size === 0) return Stream.empty;
@@ -2900,6 +2926,7 @@ export const make = Effect.gen(function* () {
               : [...inheritedRecords, ...snapshot.records],
             snapshot.claudeFields,
             snapshot.droppedMessageCount,
+            fullCodex && candidate.source === "codex" ? "full" : "recent",
           );
           if (parsedThread === "empty") {
             // null means an unreadable history base, which may hold the conversation.
@@ -2952,7 +2979,11 @@ export const make = Effect.gen(function* () {
     workspaceRoot,
     completedSources = [],
     conversationKeys,
-  ) => Stream.unwrap(prepareRecentThreads(workspaceRoot, completedSources, conversationKeys));
+    fullCodex = false,
+  ) =>
+    Stream.unwrap(
+      prepareRecentThreads(workspaceRoot, completedSources, conversationKeys, fullCodex),
+    );
 
   return AgentSessionScanner.of({
     scan: scanProjects(false),

@@ -65,6 +65,10 @@ import { RenderedMarkdownFind } from "./RenderedMarkdownFind";
 
 const LargeTextViewer = lazy(() => import("./LargeTextViewer"));
 
+// Only the main app renders notebooks. Loading this through the standalone EPUB entry
+// would pull the chat renderer into both dependency graphs and split the startup bundle.
+const NotebookPreview = lazy(() => import("./NotebookPreview"));
+
 const OfficeFilePreview = lazy(() =>
   import("./OfficeFilePreview").then((module) => ({ default: module.OfficeFilePreview })),
 );
@@ -454,6 +458,7 @@ export function AttachmentFilePreview(props: {
   ) : officeKind ? (
     <Suspense fallback={<FileSurfaceLoading />}>
       <OfficeFilePreview
+        NotebookPreview={NotebookPreview}
         src={url}
         name={props.name}
         kind={officeKind}

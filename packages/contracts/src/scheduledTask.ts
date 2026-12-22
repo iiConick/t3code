@@ -262,6 +262,10 @@ export function scheduledTaskEffectiveSendMode(
   return scheduledTaskThreadMode(task) === "continue" ? task.sendMode : "queue";
 }
 
+// A versioned prefix lets ordinary scheduled tasks keep their existing prompt and payload.
+export const DASHBOARD_WIDGET_PREFIX = "[Dashboard widget v1]\n";
+export const DASHBOARD_WIDGET_RESULT_LIMIT = 6000;
+
 export const ScheduledTask = Schema.Struct({
   id: ScheduledTaskId,
   title: TrimmedNonEmptyString,
@@ -287,6 +291,12 @@ export const ScheduledTask = Schema.Struct({
   lastRunAt: Schema.NullOr(IsoDateTime),
   lastRunStatus: ScheduledTaskRunStatus,
   lastRunError: Schema.NullOr(Schema.String),
+  widgetResult: Schema.optionalKey(
+    Schema.Struct({
+      checkedAt: IsoDateTime,
+      text: Schema.String.check(Schema.isMaxLength(DASHBOARD_WIDGET_RESULT_LIMIT)),
+    }),
+  ),
   /** The last run's message still waits in the thread queue, so the agent has not read it. */
   lastRunQueued: Schema.optional(Schema.Boolean),
   /** The last run was sent and its turn has not ended, so its status is not final yet. */

@@ -232,7 +232,7 @@ type UsageLimitsPanel = ReturnType<typeof useUsageLimitsPanel>;
 type TimelineFollow = ReturnType<typeof useTimelineFollow>;
 
 interface ComposerSendInput {
-  readonly pinnedContext?: string;
+  readonly readPinnedContext?: (() => Promise<string | null>) | undefined;
   readonly workspaceMissing?: boolean;
   readonly environmentId: EnvironmentId;
   readonly routeThreadKey: string;
@@ -1081,12 +1081,35 @@ export function useComposerSend(input: ComposerSendInput) {
     } = sendSnapshot;
     // Pinned material is visible at the composer and travels as ordinary text to any provider.
     // Keep the stored draft unchanged so a failed send can be retried without duplicating it.
-    const messageTextForSend = withPinnedContext(
-      sendSnapshot.messageText,
-      !directAnnotation && activeMessageCount === 0 && !promptAtSend.trimStart().startsWith("/")
-        ? input.pinnedContext
-        : undefined,
-    );
+    let pins = "";
+    if (
+      input.readPinnedContext &&
+      !directAnnotation &&
+      activeMessageCount === 0 &&
+      sendSnapshot.messageText.trim() &&
+      !promptAtSend.trimStart().startsWith("/")
+    ) {
+      const prior = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
+      sendInFlightRef.current = true;
+      const approved = await input.readPinnedContext().finally(() => {
+        sendInFlightRef.current = false;
+      });
+      if (approved === null) return;
+      if (
+        composerDraftContentChanged(
+          prior,
+          useComposerDraftStore.getState().getComposerDraft(composerDraftTarget),
+        )
+      ) {
+        setThreadError(
+          threadIdForSend,
+          m(msg("Draft changed while preparing this message. Review it and send again.")),
+        );
+        return;
+      }
+      pins = approved;
+    }
+    const messageTextForSend = withPinnedContext(sendSnapshot.messageText, pins);
     let projectIsGitRepo = knownIsGitRepo;
     if (
       knownIsGitRepo === undefined &&

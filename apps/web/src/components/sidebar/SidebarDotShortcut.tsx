@@ -1,10 +1,11 @@
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { ArrowUpRightIcon, PawPrintIcon } from "lucide-react";
+import { ArrowUpRightIcon, PanelRightOpenIcon, PawPrintIcon } from "lucide-react";
 
 import { DOT_PRODUCT_NAME, useChatGPTDot } from "../../browser/useChatGPTDot";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button } from "../ui/button";
+import { SidebarMenuButton } from "../ui/sidebar";
 
 export function SidebarDotShortcut({
   name,
@@ -17,43 +18,43 @@ export function SidebarDotShortcut({
 }) {
   const gt = useGT();
   const dot = useChatGPTDot(thread, primary);
-  const externalLabel = gt`Open in system browser`;
+  const panelLabel = gt`Open in browser panel`;
   return (
-    <div className="flex items-center gap-1">
-      <button
+    <div className="group/shortcut flex items-center gap-1">
+      <SidebarMenuButton
         type="button"
-        className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-sm font-medium text-sidebar-foreground/90 outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        onClick={(event) => void dot.open(event.ctrlKey || event.metaKey)}
+        variant="shortcut"
+        className="min-w-0 flex-1"
+        title={gt`Open in system browser`}
+        onClick={() => void dot.open(true)}
       >
-        <PawPrintIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" aria-hidden />
+        <PawPrintIcon aria-hidden />
         <span className="truncate" dir="auto">
           {name}
         </span>
-        <span className="truncate text-xs font-normal text-sidebar-muted-foreground">
-          {DOT_PRODUCT_NAME}
-        </span>
-        {!dot.inApp ? (
-          <ArrowUpRightIcon
-            aria-hidden
-            className="ml-auto size-3.5 shrink-0 text-sidebar-muted-foreground"
-          />
-        ) : null}
-      </button>
+        <span className="sr-only">{DOT_PRODUCT_NAME}</span>
+        <ArrowUpRightIcon
+          aria-hidden
+          className="ml-auto size-3.5 shrink-0 pointer-fine:opacity-0 group-hover/shortcut:opacity-100 group-focus-within/shortcut:opacity-100"
+        />
+      </SidebarMenuButton>
       {dot.inApp ? (
-        <SharedTooltipTrigger
-          label={externalLabel}
-          render={
-            <Button
-              type="button"
-              variant="ghost-muted"
-              size="icon-sm"
-              aria-label={externalLabel}
-              onClick={() => void dot.open(true)}
-            />
-          }
-        >
-          <ArrowUpRightIcon className="size-3.5" aria-hidden />
-        </SharedTooltipTrigger>
+        <span className="flex pointer-fine:opacity-0 group-hover/shortcut:opacity-100 group-focus-within/shortcut:opacity-100">
+          <SharedTooltipTrigger
+            label={panelLabel}
+            render={
+              <Button
+                type="button"
+                variant="ghost-muted"
+                size="icon-sm"
+                aria-label={panelLabel}
+                onClick={() => void dot.open(false)}
+              />
+            }
+          >
+            <PanelRightOpenIcon className="size-3.5" aria-hidden />
+          </SharedTooltipTrigger>
+        </span>
       ) : null}
     </div>
   );

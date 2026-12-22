@@ -55,7 +55,7 @@ export function DashboardBoard({ space }: { space: Space }) {
           {board.cards.map((card, index) => (
             <Tile key={card.id} space={space} card={card} index={index} />
           ))}
-          {!board.cards.length || editing ? (
+          {editing ? (
             <button
               type="button"
               onClick={() => space.visit("gallery")}
@@ -87,7 +87,8 @@ function Tile({ card, index, space }: { card: Card; index: number; space: Space 
     transition,
     isDragging,
   } = useSortable({ id: card.id, disabled: !editing });
-  if (!item) return null;
+  if (!item || (!space.project && !editing && (card.id === "recent" || card.id === "tools")))
+    return null;
   const move = (delta: number) =>
     change((b) => moveCard(b, card.id, b.cards[index + delta]?.id ?? card.id));
   const resize = card.wide ? gt`Make compact` : gt`Make wide`;
@@ -100,7 +101,7 @@ function Tile({ card, index, space }: { card: Card; index: number; space: Space 
       data-card-id={item.id}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        "flex min-h-48 min-w-0 scroll-m-4 flex-col rounded-xl border bg-card p-4 shadow-xs/5 outline-none focus:ring-2 focus:ring-inset focus:ring-primary/60",
+        "flex min-h-36 min-w-0 scroll-m-4 flex-col rounded-xl border bg-card p-4 shadow-xs/5 outline-none focus:ring-2 focus:ring-inset focus:ring-primary/60",
         card.wide && "@xl:col-span-2",
         isDragging && "relative z-10 shadow-lg ring-2 ring-ring",
         editing && "border-input",

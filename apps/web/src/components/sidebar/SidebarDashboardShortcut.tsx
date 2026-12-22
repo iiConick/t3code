@@ -2,20 +2,21 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { inspectSurface } from "../studio/studioRoute";
 import { useGT } from "gt-react";
-import { LayoutDashboardIcon, PuzzleIcon } from "lucide-react";
-import { cn } from "../../lib/utils";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { Button } from "../ui/button";
+import { SquarePenIcon } from "lucide-react";
+import { SidebarMenuButton } from "../ui/sidebar";
 
 export function SidebarDashboardShortcut({
   active,
   open,
+  newLocal,
+  shortcut,
 }: {
   active: boolean;
-  open: (gallery: boolean) => void;
+  newLocal: () => void;
+  shortcut: string | null | undefined;
+  open: () => void;
 }) {
   const gt = useGT();
-  const label = gt`Browse add-ons`;
   const navigate = useNavigate();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the opt-in component picker alongside the global dashboard shortcut
   useEffect(() => {
@@ -29,33 +30,21 @@ export function SidebarDashboardShortcut({
     return () => document.removeEventListener("contextmenu", inspect, true);
   }, [navigate]);
   return (
-    <div className="flex items-center gap-1 not-pointer-fine:mt-5">
-      <button
+    <div className="flex items-center not-pointer-fine:mt-5">
+      <SidebarMenuButton
         type="button"
-        className={cn(
-          "flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left text-sm font-medium text-sidebar-foreground/90 outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          active && "bg-sidebar-row-active text-sidebar-foreground",
-        )}
+        variant="shortcut"
+        isActive={active}
+        className="relative isolate min-w-0 flex-1 not-pointer-fine:overflow-visible"
         aria-current={active ? "page" : undefined}
-        onClick={() => open(false)}
+        aria-label={gt`New chat`}
+        title={shortcut ? gt`New chat (${{ shortcut }})` : gt`New chat`}
+        onClick={(event) => (event.shiftKey ? newLocal() : open())}
       >
-        <LayoutDashboardIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" aria-hidden />
-        <span className="truncate">{gt`Dashboard`}</span>
-      </button>
-      <SharedTooltipTrigger
-        label={label}
-        render={
-          <Button
-            type="button"
-            variant="ghost-muted"
-            size="icon-sm"
-            aria-label={label}
-            onClick={() => open(true)}
-          />
-        }
-      >
-        <PuzzleIcon className="size-4" aria-hidden />
-      </SharedTooltipTrigger>
+        <SquarePenIcon aria-hidden />
+        <span className="truncate">{gt`New chat`}</span>
+        <span aria-hidden className="absolute -inset-y-2.5 inset-x-0 -z-10 pointer-fine:hidden" />
+      </SidebarMenuButton>
     </div>
   );
 }

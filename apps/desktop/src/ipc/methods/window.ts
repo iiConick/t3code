@@ -39,6 +39,7 @@ import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
 import * as DesktopPrimaryPaste from "../../app/DesktopPrimaryPaste.ts";
 import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
 import * as DesktopShellEnvironment from "../../shell/DesktopShellEnvironment.ts";
+import * as Skydive from "../../shell/Skydive.ts";
 import * as DesktopWslBackend from "../../wsl/DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "../../wsl/DesktopWslEnvironment.ts";
 import * as ElectronApp from "../../electron/ElectronApp.ts";
@@ -448,6 +449,13 @@ export const openExternal = DesktopIpc.makeIpcMethod({
     const shell = yield* ElectronShell.ElectronShell;
     return yield* shell.openExternal(url);
   }),
+});
+
+export const skydive = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.SKYDIVE_CHANNEL,
+  payload: Schema.Literals(["check", "open"]),
+  result: Schema.Boolean,
+  handler: Skydive.run,
 });
 
 const READ_MEDIA_MAX_BYTES = 256 * 1024 * 1024;

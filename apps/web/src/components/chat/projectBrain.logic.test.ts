@@ -1,6 +1,13 @@
 import { it, expect } from "vite-plus/test";
+import * as DateTime from "effect/DateTime";
 import { type BrainNote, type BrainTray } from "@t3tools/contracts";
-import { moveItem, pinnedContext, resolveTray, withPinnedContext } from "./projectBrain.logic";
+import {
+  moveItem,
+  pinnedContext,
+  resolveTray,
+  sessionHandoff,
+  withPinnedContext,
+} from "./projectBrain.logic";
 
 const note: BrainNote = {
   path: "Overview.md",
@@ -8,6 +15,54 @@ const note: BrainNote = {
   revision: "v1",
   modified: "2026-12-17",
 };
+const question = {
+  role: "user",
+  createdAt: DateTime.makeUnsafe(new Date(2026, 11, 16, 11)),
+  streaming: false,
+  runId: "run:4e8139ab-cd21",
+  text: "Next time, run tests.\n\n" + pinnedContext([note]),
+} as const;
+const answer = {
+  ...question,
+  role: "assistant",
+  text: "Saved the new layout.\n" + "a".repeat(1500) + "\nNext step: test the phone.",
+} as const;
+it("proposes a bounded draft from one completed exchange without recirculating quoted memory", () => {
+  const draft = sessionHandoff([question, { ...answer, text: "Progress" }, answer], answer.runId);
+  expect(draft).toMatchObject({
+    path: "Session Summaries/2026-12-16 Next time run tests 4e8139abcd21.md",
+    request: "Next time, run tests.",
+    preference: true,
+    instruction: "Next time, run tests.",
+    followUp: "Next step: test the phone.",
+  });
+  expect(draft?.outcome.startsWith("Saved the new layout.")).toBe(true);
+  expect(draft?.outcome.length).toBeLessThan(1250);
+  expect(JSON.stringify(draft)).not.toContain("First line");
+  const contextFirst = { ...question, text: pinnedContext([note]) + "\n\nCheck the release." };
+  expect(sessionHandoff([contextFirst, answer], answer.runId)?.request).toBe("Check the release.");
+});
+it("skips unfinished, unrelated, internal, command and sensitive exchanges", () => {
+  expect(sessionHandoff([question, answer], null)).toBeNull();
+  expect(sessionHandoff([question, answer], "another")).toBeNull();
+  expect(sessionHandoff([{ ...question, workflowScript: true }, answer], answer.runId)).toBeNull();
+  expect(sessionHandoff([question, { ...answer, streaming: true }], answer.runId)).toBeNull();
+  expect(sessionHandoff([question, answer, question], answer.runId)).toBeNull();
+  expect(sessionHandoff([{ ...question, runId: "old" }, answer], answer.runId)).toBeNull();
+  for (const text of [
+    "/compact",
+    "<codex_internal_context>hidden",
+    "Approve Pup 0000-0000-0000",
+    "password: dummy",
+    "API_KEY=demo",
+    "",
+  ]) {
+    expect(sessionHandoff([{ ...question, text }, answer], answer.runId)).toBeNull();
+  }
+  expect(
+    sessionHandoff([question, { ...answer, text: "Bearer exampletest" }], answer.runId),
+  ).toBeNull();
+});
 const tray: BrainTray = {
   items: [
     { kind: "clip", id: "1", label: "Quoted", text: "A\nB", source: null, enabled: true },

@@ -13,8 +13,10 @@ import {
   FolderIcon,
   LayersIcon,
   ListPlusIcon,
+  NotebookPenIcon,
   PinIcon,
   PlusIcon,
+  Share2Icon,
 } from "lucide-react";
 import { BRAIN_NOTE_LIMIT, type BrainNote, type BrainProposal } from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
@@ -49,8 +51,14 @@ export function BrainNoteEditor({
   const pin = library.pins.find((p) => p.path === previous);
   const [name, setName] = useState(initial.path);
   const [body, setBody] = useState(initial.body);
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState(
+    Boolean(initial.revision && !skip && !initial.body.includes("![")),
+  );
   const [pinned, setPinned] = useState(Boolean(pin && pin.revision === initial.revision));
+  const approved = library.sharedRevisions?.find((entry) => entry.path === previous);
+  const [share, setShare] = useState(
+    Boolean(!skip && approved && approved.revision === initial.revision),
+  );
   const [compare, setCompare] = useState(false);
   const [changes, setChanges] = useState(false);
   const prior = library.notes.find((n) => n.path === previous);
@@ -73,6 +81,7 @@ export function BrainNoteEditor({
       path,
       body,
       pinned,
+      ...(library.shareTargets?.length ? { share } : {}),
       ...(moving ? { previousPath: previous } : {}),
       revision: initial.revision,
     });
@@ -107,7 +116,7 @@ export function BrainNoteEditor({
             setPreview(!preview);
           }}
         >
-          {preview ? gt`Markdown` : gt`Preview`}
+          {preview ? gt`Edit` : gt`Preview`}
         </Button>
         {skip && prior ? (
           <div className="flex gap-2">
@@ -210,6 +219,34 @@ export function BrainNoteEditor({
       {changedPin ? (
         <div className="text-sm text-warning">{gt`This note changed on disk. To pin the updated text, check Pin for new chats and save.`}</div>
       ) : null}
+      {library.shareTargets?.length ? (
+        <label className="flex items-start gap-2 rounded-lg bg-muted/40 p-2.5 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1 accent-primary"
+            disabled={!write || busy || compare}
+            aria-label={gt`Share with linked projects`}
+            checked={share}
+            onChange={(e) => {
+              setShare(e.target.checked);
+              view.dirty(true);
+            }}
+          />
+          <span className="min-w-0">
+            {gt`Share with linked projects`}
+            <span className={"block wrap-anywhere " + hint}>
+              {library.shareTargets.join(" · ")}
+            </span>
+            <span className={"block " + hint}>
+              {share
+                ? gt`Saving shares this version for optional use in chats.`
+                : approved
+                  ? gt`Saving will stop sharing this note.`
+                  : gt`Only this project can see the note in Second Brain.`}
+            </span>
+          </span>
+        </label>
+      ) : null}
       <div className="flex flex-wrap items-center gap-3 border-t pt-3">
         <label className="flex min-w-44 flex-1 items-start gap-2 text-sm">
           <input
@@ -256,18 +293,81 @@ export function BrainNoteEditor({
   );
 }
 
+function SharedNotes({ view }: { view: BrainView }) {
+  const gt = useGT();
+  const notes = view.library.sharedNotes;
+  if (!notes?.length) return null;
+  return (
+    <details className="rounded-xl border px-3 py-2 text-sm">
+      <summary className="cursor-pointer font-medium">
+        {gt`Shared with this project`} · {notes.length}
+      </summary>
+      <p className={"mt-2 " + hint}>{gt`Read-only. Insert a note to include it in your draft.`}</p>
+      <div className="divide-y">
+        {notes.map((note) => (
+          <details key={note.path} className="py-2">
+            <summary className="cursor-pointer wrap-anywhere">{note.path}</summary>
+            <pre className="my-2 max-h-52 overflow-auto rounded-md bg-muted/40 p-3 font-sans text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
+              {note.body}
+            </pre>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={view.busy}
+              onClick={() => view.insert(pinnedContext([note]))}
+            >
+              <ListPlusIcon />
+              {gt`Insert into chat`}
+            </Button>
+          </details>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 export function BrainNotes({
   view,
   pinsOnly,
+  reviewHandoff,
   seed,
 }: {
   view: BrainView;
   pinsOnly: boolean;
+  reviewHandoff: boolean;
   seed: BrainClip | undefined;
 }) {
   const gt = useGT();
   const { library, write, busy } = view;
+  const draft = view.handoff;
+  const recorded =
+    draft &&
+    (library.notes.some((n) => n.path === draft.path) || library.archive.includes(draft.path));
+  const proposal =
+    draft && view.threadId && write && !recorded
+      ? {
+          path: draft.path,
+          revision: null,
+          reason: draft.preference
+            ? gt`Review the excerpts before saving. For recurring instructions, use Project tools → Skill reviews.`
+            : gt`Local draft from the latest exchange. Check the facts and remove sensitive details before saving.`,
+          body: [
+            "# " + gt`Session handoff`,
+            "## " + gt`Request`,
+            draft.request,
+            "## " + gt`Reported outcome`,
+            draft.outcome,
+            ...(draft.followUp ? ["## " + gt`Follow-up`, draft.followUp] : []),
+            formatThreadLink(
+              { environmentId: view.project.environmentId, threadId: view.threadId },
+              gt`Source chat`,
+            ),
+          ].join("\n\n"),
+        }
+      : null;
   const [editor, setEditor] = useState<BrainProposal | null>(() => {
+    if (reviewHandoff) return proposal;
     if (!seed) return null;
     const source = seed.source
       ? formatThreadLink(
@@ -285,24 +385,37 @@ export function BrainNotes({
       <BrainNoteEditor
         view={view}
         initial={editor}
-        back={() => setEditor(null)}
+        back={() => (reviewHandoff ? view.go("notes") : setEditor(null))}
         done={() => {
+          if (editor.path === draft?.path) view.hideHandoff?.();
           setEditor(null);
           setQuery("");
           setArchive(false);
-          if (pinsOnly) view.go("notes");
+          if (pinsOnly || reviewHandoff) view.go("notes");
         }}
-      />
+      >
+        {reviewHandoff ? gt`Session handoff` : undefined}
+      </BrainNoteEditor>
     );
   const normalized = query.trim().toLowerCase();
   const pinned = new Set(library.pins.map((p) => p.path));
-  const filtered = library.notes.filter(
-    (n) =>
-      (!pinsOnly || pinned.has(n.path)) &&
-      (!normalized ||
-        n.path.toLowerCase().includes(normalized) ||
-        n.body.toLowerCase().includes(normalized)),
-  );
+  const priority = (note: BrainNote) =>
+    note.path === "Overview.md"
+      ? 0
+      : pinned.has(note.path)
+        ? 1
+        : note.path === "Current State.md"
+          ? 2
+          : 3;
+  const filtered = library.notes
+    .filter(
+      (n) =>
+        (!pinsOnly || pinned.has(n.path)) &&
+        (!normalized ||
+          n.path.toLowerCase().includes(normalized) ||
+          n.body.toLowerCase().includes(normalized)),
+    )
+    .sort((a, b) => priority(a) - priority(b));
   const groups = new Map<string, BrainNote[]>();
   for (const note of filtered) {
     const folder = note.path.split("/").slice(0, -1).join("/");
@@ -382,6 +495,18 @@ export function BrainNotes({
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
+          {proposal && !archive ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!canWrite}
+              onClick={() => view.go("handoff")}
+            >
+              <NotebookPenIcon />
+              {gt`Review handoff`}
+            </Button>
+          ) : null}
           {library.archive.length || archive ? (
             <Button type="button" size="sm" variant="outline" onClick={() => setArchive(!archive)}>
               <ArchiveIcon />
@@ -396,6 +521,10 @@ export function BrainNotes({
           ) : null}
         </div>
       )}
+      {reviewHandoff && recorded ? (
+        <p role="status" className={hint}>{gt`This handoff has already been saved.`}</p>
+      ) : null}
+      {!archive && !pinsOnly && !normalized ? <SharedNotes view={view} /> : null}
       {library.skipped ? (
         <p className={hint}>{gt`Some linked, unsupported or oversized files were skipped.`}</p>
       ) : null}
@@ -460,15 +589,15 @@ export function BrainNotes({
         </div>
       ) : !library.notes.length && !normalized && !pinsOnly ? (
         <div className="mx-auto my-auto w-full max-w-lg py-5">
-          <h3 className="text-base font-semibold">{gt`What should every agent know?`}</h3>
-          <p className="mt-1 mb-4 text-sm text-muted-foreground">{gt`Keep project knowledge in ordinary Markdown files. Start with this chat or write the first note.`}</p>
+          <h3 className="text-base font-semibold">{gt`What should this project remember?`}</h3>
+          <p className="mt-1 mb-4 text-sm text-muted-foreground">{gt`Start with a goal or decision. Pin a note to include it in the first message of new project chats.`}</p>
           <div className="divide-y rounded-xl border">
             {(
               [
-                ["", BotIcon, gt`Review with the librarian`],
                 ["Overview.md", FilePlus2Icon, gt`Goals and constraints`],
                 ["Decisions/Architecture.md", FilePlus2Icon, gt`Architecture decisions`],
                 ["Tasks/Open questions.md", FilePlus2Icon, gt`Open questions`],
+                ["", BotIcon, gt`Review with the librarian`],
               ] as const
             ).map(([path, Icon, title]) => (
               <button
@@ -480,11 +609,6 @@ export function BrainNotes({
               >
                 <Icon className="size-4 shrink-0 text-primary" />
                 <span className="min-w-0 flex-1">{title}</span>
-                {path ? (
-                  <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
-                    {path}
-                  </span>
-                ) : null}
                 <ChevronRightIcon className="size-4 text-muted-foreground" />
               </button>
             ))}
@@ -520,6 +644,14 @@ export function BrainNotes({
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 text-sm font-medium">
                           <span className="truncate">{note.path.split("/").at(-1)}</span>
+                          {library.sharedRevisions?.some(
+                            (entry) => entry.path === note.path && entry.revision === note.revision,
+                          ) ? (
+                            <Share2Icon
+                              aria-label={gt`Shared with linked projects`}
+                              className="size-3 text-primary"
+                            />
+                          ) : null}
                           {pinned.has(note.path) ? (
                             <PinIcon
                               aria-label={gt`Pinned for first message`}
@@ -528,7 +660,11 @@ export function BrainNotes({
                           ) : null}
                         </span>
                         <span className="block truncate text-xs text-muted-foreground">
-                          {note.body.slice(0, 180).replace(/^#+\s*/, "")}
+                          {note.body
+                            .slice(0, 180)
+                            .replace(/^#+\s*/, "")
+                            .replaceAll("**", "")
+                            .replace(/\s*\n+\s*/g, " · ")}
                         </span>
                       </span>
                     </button>

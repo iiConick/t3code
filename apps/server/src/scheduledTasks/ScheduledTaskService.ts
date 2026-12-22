@@ -1,5 +1,7 @@
 import {
   CommandId,
+  DASHBOARD_WIDGET_PREFIX,
+  DASHBOARD_WIDGET_RESULT_LIMIT,
   MessageId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type ProjectId,
@@ -267,6 +269,8 @@ interface ScheduledTaskRow {
   readonly last_run_status: string;
   readonly last_run_error: string | null;
   readonly last_run_queued: number;
+  readonly widget_result: string | null;
+  readonly widget_checked_at: string | null;
   readonly pending_outcome_message_id: MessageId | null;
   readonly run_count: number;
   readonly gate_script: string | null;
@@ -488,6 +492,9 @@ const decodeRow = Effect.fnUntraced(
       lastRunAt: row.last_run_at,
       lastRunStatus: row.last_run_status,
       lastRunError: row.last_run_error,
+      ...(row.widget_result !== null && row.widget_checked_at !== null
+        ? { widgetResult: { text: row.widget_result, checkedAt: row.widget_checked_at } }
+        : {}),
       ...(row.last_run_queued === 1 ? { lastRunQueued: true } : {}),
       ...(row.pending_outcome_message_id === null ? {} : { lastRunInProgress: true }),
       runCount: row.run_count,
@@ -639,6 +646,8 @@ export const layer = Layer.effect(
         last_run_status,
         last_run_error,
         last_run_queued,
+        widget_result,
+        widget_checked_at,
         pending_outcome_message_id,
         run_count,
         gate_script,
@@ -685,6 +694,8 @@ export const layer = Layer.effect(
         last_run_status,
         last_run_error,
         last_run_queued,
+        widget_result,
+        widget_checked_at,
         pending_outcome_message_id,
         run_count,
         gate_script,
@@ -827,6 +838,8 @@ export const layer = Layer.effect(
         DO UPDATE SET
           title = excluded.title,
           prompt = excluded.prompt,
+          widget_result = CASE WHEN prompt = excluded.prompt AND project_id = excluded.project_id THEN widget_result END,
+          widget_checked_at = CASE WHEN prompt = excluded.prompt AND project_id = excluded.project_id THEN widget_checked_at END,
           enabled = excluded.enabled,
           schedule_json = excluded.schedule_json,
           project_id = excluded.project_id,
@@ -1119,8 +1132,8 @@ export const layer = Layer.effect(
       // Each wait is bounded, so a message can wait in the queue or a turn for any length of
       // time. A newer run of the task replaces this watch, and a deleted task ends it.
       while (true) {
-        const [stillThisRun] = yield* sql`
-          SELECT 1 AS present FROM scheduled_tasks
+        const [stillThisRun] = yield* sql<{ widget: number }>`
+          SELECT substr(prompt, 1, ${DASHBOARD_WIDGET_PREFIX.length}) = ${DASHBOARD_WIDGET_PREFIX} AS widget FROM scheduled_tasks
           WHERE task_id = ${taskId} AND last_run_at = ${startedAtIso}
             AND pending_outcome_message_id = ${messageId}
         `;
@@ -1226,6 +1239,38 @@ export const layer = Layer.effect(
           }
         }
         if (run.status === "completed" && !undelivered) {
+          if (stillThisRun.widget && current.userMessageId === messageId) {
+            const { messages, turnItems } = yield* threadManagement.getProjectThreadRecords(
+              thread,
+              ["messages", "turnItems"],
+              {
+                messageIds: [messageId],
+                turnItemRunId: run.id,
+                turnItemTypes: ["assistant_message"],
+                turnItemStatuses: ["completed"],
+              },
+            );
+            const request = messages.find((item) => item.id === messageId);
+            const answer = turnItems.findLast(
+              (item) =>
+                item.type === "assistant_message" &&
+                item.runId === run.id &&
+                item.parentItemId === null &&
+                !item.streaming &&
+                !item.delivery &&
+                (!item.phase || item.phase === "final_answer"),
+            );
+            // A prompt edit, replacement run or deletion during the read wins.
+            if (request && answer?.type === "assistant_message") {
+              const text = answer.text.trim();
+              yield* sql`
+                UPDATE scheduled_tasks
+                SET widget_result = ${text.length <= DASHBOARD_WIDGET_RESULT_LIMIT ? text : ""}, widget_checked_at = ${startedAtIso}
+                WHERE task_id = ${taskId} AND last_run_at = ${startedAtIso} AND prompt = ${request.text}
+                  AND project_id = ${thread.projectId} AND pending_outcome_message_id = ${messageId}
+              `;
+            }
+          }
           const cleared = yield* clearHeldWarning;
           const unqueued = yield* markQueued(false);
           const removed = yield* sql`

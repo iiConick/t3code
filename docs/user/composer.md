@@ -200,7 +200,8 @@ Learning settings, hidden edits and history stay on the connected host, outside 
 In **Settings → Chat** on web and desktop, choose either option independently.
 
 - **Passive assistance** is off by default. Turn it on to inspect explicitly mentioned skills and active Second Brain pins under **Context**. Remove a mention or skip a pin for this draft. **Undo** and **Restore pins** let you change your mind. After a pause, a local hint might ask which of two attached datasets to analyze. Dismiss it or pick a file. Typing makes no model request and Send stays available.
-- **Enhance prompt** adds a pencil button beside the attachment control. Review the original and uncheck any excerpts you want to leave out of the editor. That choice leaves the chat’s own context alone. **Generate revision** uses the displayed Codex model and your allowance. For attachments, the editor receives only their names. Edit the revision and choose **Use revision** or **Keep original**. Attachments stay in place. You can undo the replacement until you edit the draft again. Only Send submits the message.
+- **Enhance prompt** uses Codex to rewrite the draft in place. Select it again to refine the current version. **Revert** restores the wording from before your first enhancement. Attachments stay in place. Typing during a revision cancels it. Only **Send** submits the message.
+- Open **Project tools** in the chat header for **Second Brain**, **References**, **My skills**, **Skill reviews** and **Project widgets**. In **Skill reviews**, choose which chats can contribute feedback. You decide whether to apply each change.
 
 **Clarification style** starts at **Balanced**. Choose **Independent** for fewer hints, **Collaborative** for earlier suggestions, or **Manual** to silence hints. You can override this in a skill’s learning settings. The first explicitly mentioned skill with an override takes precedence.
 

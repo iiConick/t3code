@@ -1,5 +1,5 @@
 import { createContext, lazy, Suspense, use, useState, type ReactNode } from "react";
-import { BookOpenIcon, BookPlusIcon } from "lucide-react";
+import { BookPlusIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -80,26 +80,6 @@ export function MessageSkillButton({ messageId, text, role }: SkillSource) {
     >
       <BookPlusIcon className="size-3" />
     </SharedTooltipTrigger>
-  );
-}
-
-export function SkillsButton() {
-  const gt = useGT();
-  const open = useSkillStudio();
-  if (!open) return null;
-  return (
-    <Button
-      type="button"
-      variant="ghost-muted"
-      size="sm"
-      className="[-webkit-app-region:no-drag]"
-      title={gt`Manage skills`}
-      aria-label={gt`Manage skills`}
-      onClick={() => open(null)}
-    >
-      <BookOpenIcon />
-      <span className="hidden lg:inline">{gt`Skills`}</span>
-    </Button>
   );
 }
 

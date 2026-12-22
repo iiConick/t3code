@@ -202,6 +202,60 @@ async function connected(state: string, store: ReturnType<typeof projectBrainFil
   });
 }
 
+it("shares only approved revisions with named projects and keeps pins and private notes separate", async () => {
+  await fixture(async (state, owner) => {
+    const folder = NodePath.join(state, "Notebook");
+    await NodeFSP.mkdir(NodePath.join(folder, "Notes"), { recursive: true });
+    await NodeFSP.writeFile(NodePath.join(folder, "README.md"), "# T3 project memory");
+    const readerId = ProjectId.make("reader");
+    const reader = projectBrainFiles(state, readerId);
+    const unrelated = projectBrainFiles(state, "unrelated");
+    const connection = { kind: "folder", existing: true, folder } as const;
+    const mount = { projectId, action: "connect", version: "", connection, copy: false } as const;
+    const first = await owner.update(mount);
+    await NodeFSP.writeFile(
+      NodePath.join(state, "second-brain", "sharing.json"),
+      JSON.stringify({
+        owner: projectId,
+        folder,
+        readers: [{ projectId: readerId, title: "Reader" }],
+      }),
+    );
+    const personal = await owner.update({ ...edit, body: "Private", version: first.version });
+    expect(personal.shareTargets).toEqual(["Reader"]);
+    const shared = { ...edit, pinned: false, path: "Tips.md", body: "Review", share: true };
+    const result = await owner.update({ ...shared, version: personal.version });
+    expect((await reader.load()).sharedNotes?.map((item) => item.body)).toEqual(["Review"]);
+    expect((await reader.load()).notes).toEqual([]);
+    expect((await reader.status(true)).pinned).toEqual([]);
+    expect((await unrelated.load()).sharedNotes).toBeUndefined();
+    await expect(reader.update({ ...mount, projectId: readerId })).rejects.toThrow(/own project/);
+    await expect(reader.update({ ...shared, projectId: readerId })).rejects.toThrow(/Sharing/);
+    const path = NodePath.join(folder, "Notes", shared.path);
+    await NodeFSP.writeFile(path, "Unapproved");
+    expect((await reader.load()).sharedNotes).toEqual([]);
+    await NodeFSP.writeFile(path, shared.body);
+    const revision = result.sharedRevisions![0]!.revision;
+    const revoked = await owner.update({
+      ...shared,
+      version: result.version,
+      revision,
+      share: false,
+    });
+    expect((await reader.load()).sharedNotes ?? []).toEqual([]);
+    const approved = await owner.update({ ...shared, version: revoked.version, revision });
+    await owner.update({
+      projectId,
+      action: "archive",
+      path: shared.path,
+      version: approved.version,
+      revision,
+    });
+    expect((await reader.load()).sharedNotes ?? []).toEqual([]);
+    expect((await owner.load()).sharedRevisions).toEqual([]);
+  });
+});
+
 it("previews a private snapshot across projects on two hosts, adding selected skills once", async () => {
   await fixture(async (state, source) => {
     const { root, version } = await connected(state, source);

@@ -26,7 +26,11 @@ export function BrainLibrarian({ view }: { view: BrainView }) {
   const tray = resolveTray(library.tray, library.notes);
   const [useChat, setChat] = useState(threadId !== null);
   const [useTray, setTray] = useState(false);
-  const [useNotes, setNotes] = useState(library.notes.length > 0);
+  const [useNotes, setNotes] = useState(
+    library.notes.length > 0 &&
+      !library.shareTargets?.length &&
+      (library.connection.kind === "local" || library.pins.length > 0),
+  );
   const [guidance, setGuidance] = useState("");
   const [review, setReview] = useState<Review | null>(null);
   const [index, setIndex] = useState(0);

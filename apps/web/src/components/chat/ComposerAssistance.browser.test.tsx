@@ -1,14 +1,10 @@
-import {
-  ProjectId,
-  ProviderInstanceId,
-  type SkillStudioInput,
-  type SkillStudioResult,
-} from "@t3tools/contracts";
+import { ProjectId, ProviderInstanceId, type SkillStudioInput } from "@t3tools/contracts";
 import { useState, type ComponentProps } from "react";
 import { expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import "~/index.css";
+import { EnhancePromptButton } from "./EnhancePrompt";
 import { ComposerAssistanceView } from "./ComposerAssistance";
 
 const model = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4-mini" };
@@ -27,26 +23,19 @@ const chips = " [old.csv](t3-context://v1/file/file_f1) [new.csv](t3-context://v
 const labels = " ⟦1 · old.csv⟧ ⟦2 · new.csv⟧";
 const prompt = requestText + chips;
 const button = (name: string) => page.getByRole("button", { name, exact: true });
-const revision = page.getByRole("textbox", { name: "Revision", exact: true });
 type Request = NonNullable<ComponentProps<typeof ComposerAssistanceView>["request"]>;
-function Fixture({ request, passive = false }: { request: Request; passive?: boolean }) {
-  const [open, setOpen] = useState(false);
+function Fixture({ request }: { request: Request }) {
   const [text, setText] = useState(prompt);
   return (
     <div className="mx-auto max-w-2xl p-3">
       <ComposerAssistanceView
-        model={model}
         modelSelection={model}
         threadId={null}
         projectId={ProjectId.make("research")}
         prompt={text}
-        passive={passive}
         skills={[skill]}
         files={files}
-        images={[]}
         clarification="balanced"
-        open={open}
-        close={() => setOpen(false)}
         request={request}
         replace={(expected, next) => {
           if (text !== expected) return false;
@@ -55,9 +44,6 @@ function Fixture({ request, passive = false }: { request: Request; passive?: boo
         }}
       />
       <p data-testid="draft">{text}</p>
-      <button type="button" onClick={() => setOpen(true)}>
-        Enhance
-      </button>
     </div>
   );
 }
@@ -77,7 +63,6 @@ it("reads explicit skills without invoking a model and offers a reversible datas
   const calls: SkillStudioInput[] = [];
   await using screen = await render(
     <Fixture
-      passive
       request={async (input) => {
         calls.push(input);
         return sources;
@@ -102,67 +87,59 @@ it("reads explicit skills without invoking a model and offers a reversible datas
   expect(calls.every((c) => c.action === "sources")).toBe(true);
 });
 
-it("uses only previewed context, preserves references and leaves the draft alone until explicit application", async () => {
-  const calls: SkillStudioInput[] = [];
-  const pending = Promise.withResolvers<SkillStudioResult>();
-  let aborted = false;
+it("protects edits during enhancement and restores the original draft with its references after repeated revisions", async () => {
+  const pending = Promise.withResolvers<{ prompt: string; question: string }>();
+  const calls: string[] = [];
   const revised = "$classify Check @report.md for accuracy only today.";
-  await using screen = await render(
-    <Fixture
-      request={async (input, signal) => {
-        calls.push(input);
-        if (input.action === "sources") return sources;
-        if (calls.filter((c) => c.action === "enhance").length === 1) {
-          signal.addEventListener("abort", () => {
-            aborted = true;
-          });
-          return pending.promise;
-        }
-        return {
-          action: "enhance",
-          result: { prompt: revised + labels, question: "Which dataset should I use?" },
-        };
-      }}
-    />,
-  );
-  const draft = screen.getByTestId("draft");
-  const open = async () => {
-    await screen.getByText("Enhance", { exact: true }).click();
-    await expect.element(button("Generate revision")).toBeEnabled();
-  };
-  expect(calls).toEqual([]);
-  await open();
-  expect(calls).toHaveLength(1);
-  await page.getByRole("checkbox", { name: "$classify", exact: true }).click();
-  await button("Generate revision").click();
-  expect(calls.at(-1)).toMatchObject({
-    action: "enhance",
-    prompt: requestText + labels,
-    sources: "Attachment name: old.csv\n\nAttachment name: new.csv",
-  });
-  await button("Keep original").click();
+  let aborted = false;
+  function Editor() {
+    const [value, setValue] = useState(prompt);
+    return (
+      <>
+        <textarea
+          aria-label="Draft"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        <EnhancePromptButton
+          prompt={value}
+          replace={(expected, next) => {
+            if (expected !== value) return false;
+            setValue(next);
+            return true;
+          }}
+          enhance={async (text, signal) => {
+            calls.push(text);
+            if (calls.length === 1) {
+              signal.addEventListener("abort", () => {
+                aborted = true;
+              });
+              return pending.promise;
+            }
+            return {
+              prompt: calls.length === 2 ? revised + labels : text + " Use new.csv.",
+              question: "",
+            };
+          }}
+        />
+      </>
+    );
+  }
+  await using screen = await render(<Editor />);
+  const draft = screen.getByRole("textbox", { name: "Draft" });
+  const enhance = button("Enhance prompt");
+  await enhance.click();
+  await draft.fill(prompt + " Review carefully.");
   expect(aborted).toBe(true);
-  pending.resolve({
-    action: "enhance",
-    result: { prompt: "Unexpected late result", question: "" },
-  });
-  await expect.element(draft).toHaveTextContent(prompt);
-  await open();
-  await button("Generate revision").click();
-  await expect.element(revision).toHaveValue(revised + labels);
-  expect(calls.at(-1)).toMatchObject({
-    action: "enhance",
-    prompt: requestText + labels,
-    clarification: "independent",
-    sources:
-      "$classify\nReport macro F1 as a table.\n\nAttachment name: old.csv\n\nAttachment name: new.csv",
-  });
-  await expect.element(page.getByText("Which dataset should I use?")).toBeVisible();
-  await revision.fill(revised);
-  await expect.element(button("Use revision")).toBeDisabled();
-  await revision.fill(revised + labels + " Use new.csv.");
-  await button("Use revision").click();
-  await expect.element(draft).toHaveTextContent(revised + chips + " Use new.csv.");
-  await button("Undo").click();
-  await expect.element(draft).toHaveTextContent(prompt);
+  pending.resolve({ prompt: revised + labels, question: "" });
+  await expect.element(draft).toHaveValue(prompt + " Review carefully.");
+  await enhance.click();
+  await expect.element(draft).toHaveValue(revised + chips);
+  await enhance.click();
+  await expect.element(draft).toHaveValue(revised + chips + " Use new.csv.");
+  expect(calls.at(-1)).toBe(revised + labels);
+  await button("Revert").click();
+  await expect.element(draft).toHaveValue(prompt + " Review carefully.");
+  await expect.element(button("Revert")).not.toBeInTheDocument();
+  await expect.element(enhance).toBeEnabled();
 });

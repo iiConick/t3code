@@ -1,12 +1,7 @@
+import { useProjectTools } from "../ProjectTools";
+import { Dialog, DialogPopup, DialogTitle, DialogDescription } from "../../ui/dialog";
 import { useGT } from "gt-react";
-import {
-  BookOpenIcon,
-  ChevronRightIcon,
-  FileTextIcon,
-  FolderPlusIcon,
-  PlusIcon,
-  XIcon,
-} from "lucide-react";
+import { ChevronRightIcon, FileTextIcon, FolderPlusIcon, PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "../../ui/button";
@@ -106,6 +101,18 @@ export function ReferenceShelf({ scope, prompt, blocked, addText, addFiles, repl
   const hits = result?.hits ?? [];
   const selected = detail && hits.some((hit) => hit.passage === detail) ? detail : null;
   const total = index?.data.passages.length ?? 0;
+  const register = useProjectTools()?.setReferences;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Bind the header action to this project's mounted reference shelf.
+  useEffect(() => {
+    if (!register) return;
+    register({
+      open: () => {
+        setOpen(true);
+        setClearRequested(false);
+      },
+    });
+    return () => register(null);
+  }, [register]);
   const completion = hits.find((hit) => hit.completion)?.completion;
   const suffix = prompt.match(/[\p{L}\p{N}]{2,}$/u)?.[0];
   const storageError = gt`Local storage is unavailable. Check the space on this device.`;
@@ -185,104 +192,92 @@ export function ReferenceShelf({ scope, prompt, blocked, addText, addFiles, repl
 
   return (
     <>
-      <div className="col-start-3 row-start-1 flex min-w-0 items-center gap-1">
-        <Button
-          type="button"
-          size="xs"
-          variant={open ? "secondary" : "ghost-muted"}
-          aria-expanded={open}
-          onClick={() => {
-            setOpen(!open);
-            setClearRequested(false);
-          }}
-        >
-          <BookOpenIcon />
-          {gt`References`}
-          <span className="hidden sm:inline">{total > 0 ? ` · ${total}` : null}</span>
-        </Button>
-      </div>
-      {open && (
-        <div className="col-span-full row-start-5 my-1 space-y-2 rounded-lg border bg-muted/25 p-2.5 text-xs text-muted-foreground">
-          {progress && <span role="status">{progress}</span>}
-          <p>{gt`Pick text, code, PDFs or images you trust. Files stay in this project’s local index. Only insertions go into chat.`}</p>
-          <div className="flex flex-wrap items-center gap-1">
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              disabled={!index || !!progress}
-              onClick={() => pick(false, (files) => void run(files))}
-            >
-              <PlusIcon />
-              {gt`Add files`}
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              disabled={!index || !!progress}
-              onClick={() => pick(true, (files) => void run(files))}
-            >
-              <FolderPlusIcon />
-              {gt`Add folder`}
-            </Button>
-            {progress ? (
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogPopup className="max-h-[85dvh] max-w-lg overflow-auto">
+          <div className="space-y-3 p-5 text-sm">
+            <DialogTitle>{gt`References`}</DialogTitle>
+            <DialogDescription>{gt`Add files once. Type a related phrase in chat, then select a passage to insert it.`}</DialogDescription>
+            {progress && <span role="status">{progress}</span>}
+            <p>{gt`Pick text, code, PDFs or images you trust. Files stay in this project’s local index. Only insertions go into chat.`}</p>
+            <div className="flex flex-wrap items-center gap-1">
               <Button
                 type="button"
                 size="xs"
-                variant="ghost"
-                onClick={() => work.current?.abort()}
-              >{gt`Cancel`}</Button>
-            ) : total > 0 ? (
-              <>
+                variant="outline"
+                disabled={!index || !!progress}
+                onClick={() => pick(false, (files) => void run(files))}
+              >
+                <PlusIcon />
+                {gt`Add files`}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={!index || !!progress}
+                onClick={() => pick(true, (files) => void run(files))}
+              >
+                <FolderPlusIcon />
+                {gt`Add folder`}
+              </Button>
+              {progress ? (
                 <Button
                   type="button"
                   size="xs"
                   variant="ghost"
-                  aria-pressed={enabled}
-                  onClick={() => setEnabled(!enabled)}
-                >
-                  {enabled ? gt`Hide suggestions` : gt`Show suggestions`}
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost-destructive"
-                  onClick={() => (clearRequested ? void run("clear") : setClearRequested(true))}
-                >
-                  {clearRequested ? gt`Confirm clear` : gt`Clear index`}
-                </Button>
-              </>
-            ) : null}
-          </div>
-          {total > 0 && (
-            <>
-              <p>{gt`Optional Ollama indexing sends passages and figure previews to 127.0.0.1:11434. Semantic search also sends what you type there.`}</p>
-              <div className="flex flex-wrap gap-1">
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  disabled={!!progress}
-                  onClick={() => void run("embed")}
-                >{gt`Index with Ollama`}</Button>
-                {index?.vectors && (
+                  onClick={() => work.current?.abort()}
+                >{gt`Cancel`}</Button>
+              ) : total > 0 ? (
+                <>
                   <Button
                     type="button"
                     size="xs"
                     variant="ghost"
-                    aria-pressed={semantic}
-                    onClick={() => setSemantic(!semantic)}
+                    aria-pressed={enabled}
+                    onClick={() => setEnabled(!enabled)}
                   >
-                    {semantic ? gt`Use keywords only` : gt`Enable semantic search`}
+                    {enabled ? gt`Hide suggestions` : gt`Show suggestions`}
                   </Button>
-                )}
-              </div>
-            </>
-          )}
-          {notice && <p role="status">{notice}</p>}
-        </div>
-      )}
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost-destructive"
+                    onClick={() => (clearRequested ? void run("clear") : setClearRequested(true))}
+                  >
+                    {clearRequested ? gt`Confirm clear` : gt`Clear index`}
+                  </Button>
+                </>
+              ) : null}
+            </div>
+            {total > 0 && (
+              <>
+                <p>{gt`Optional Ollama indexing sends passages and figure previews to 127.0.0.1:11434. Semantic search also sends what you type there.`}</p>
+                <div className="flex flex-wrap gap-1">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={!!progress}
+                    onClick={() => void run("embed")}
+                  >{gt`Index with Ollama`}</Button>
+                  {index?.vectors && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      aria-pressed={semantic}
+                      onClick={() => setSemantic(!semantic)}
+                    >
+                      {semantic ? gt`Use keywords only` : gt`Enable semantic search`}
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
+            {notice && <p role="status">{notice}</p>}
+          </div>
+        </DialogPopup>
+      </Dialog>
       {hits.length > 0 && query !== dismissed && (
         <div className="col-span-full row-start-6 space-y-1 py-1">
           <div className="flex items-center gap-1 text-xs text-muted-foreground">

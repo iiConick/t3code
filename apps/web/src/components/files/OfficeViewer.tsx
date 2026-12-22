@@ -5,7 +5,16 @@ import { useFormattingLocale } from "~/i18n/I18nProvider";
 import type { OfficePreviewKind } from "@t3tools/shared/filePreview";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
-import { useEffectEvent, lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+import {
+  type LazyExoticComponent,
+  useEffectEvent,
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
 
@@ -37,17 +46,19 @@ import { previewErrorText, previewFailureText } from "./previewFailureMessages";
 
 const EpubViewer = lazy(() => import("./EpubViewer"));
 const DocumentPages = lazy(() => import("./DocumentPages"));
-const NotebookPreview = lazy(() => import("./NotebookPreview"));
 
 type Workbook = Extract<OfficeWorkerResult, { type: "ods" }>;
 
 const OpenXmlOfficeViewer = lazy(() => import("./OpenXmlOfficeViewer"));
 
-export default function OfficeViewer(
-  props: OfficeFileSource & {
-    readonly kind: OfficePreviewKind;
-  },
-) {
+export type OfficeView =
+  | { readonly kind: "epub"; readonly NotebookPreview?: never }
+  | {
+      readonly kind: OfficePreviewKind;
+      readonly NotebookPreview: LazyExoticComponent<typeof import("./NotebookPreview").default>;
+    };
+
+export default function OfficeViewer(props: OfficeFileSource & OfficeView) {
   if (props.kind === "docx" || props.kind === "xlsx" || props.kind === "pptx")
     return (
       <Suspense fallback={<FileSurfaceLoading />}>
@@ -57,7 +68,7 @@ export default function OfficeViewer(
   return <ExtendedOfficeViewer {...props} />;
 }
 
-function ExtendedOfficeViewer(props: OfficeFileSource & { readonly kind: OfficePreviewKind }) {
+function ExtendedOfficeViewer(props: OfficeFileSource & OfficeView) {
   const gt = useGT();
   const messages = useMessages();
   const readMessages = useEffectEvent(() => messages);
@@ -229,10 +240,10 @@ function ExtendedOfficeViewer(props: OfficeFileSource & { readonly kind: OfficeP
         }}
       />
     );
-  if (notebook)
+  if (notebook && props.NotebookPreview)
     return (
       <Suspense fallback={<FileSurfaceLoading />}>
-        <NotebookPreview notebook={notebook} sizeBytes={fileSize} />
+        <props.NotebookPreview notebook={notebook} sizeBytes={fileSize} />
       </Suspense>
     );
   if (epub)

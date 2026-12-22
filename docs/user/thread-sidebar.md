@@ -4,7 +4,7 @@ Use a separate thread for each task. Choose **New worktree** when a task needs i
 
 ## Start a thread
 
-- **Web and desktop**: **New thread** opens the project picker when you have multiple open projects (unless the sidebar is filtered to one project). `Shift`-click to start in the current project. To reuse an existing worktree, choose **New thread in this worktree** from the branch toolbar.
+- **New chat** on web and desktop opens your dashboard. Select a project in the composer and type a message. Shift-click **New chat** for a draft in the current project. To reuse an existing worktree, choose **New thread in this worktree** from the branch toolbar.
 - **Mobile**: **New thread** uses the current, filtered, or last-opened project. Disable **Settings → General → Use last project** to pick every time.
 - **Defaults**: New threads inherit your last model and mode unless the project sets its own model default.
 
@@ -33,11 +33,15 @@ If a turn fails because its workspace folder is missing, T3 pauses sending and s
 
 ## Sidebar layout and organization
 
-On web and desktop, **Project chats** shows conversations in collapsible project folders, newest activity first. Pinned, snoozed, settled, and imported chats appear alongside active ones. Their status and controls stay intact. Select **Show more** in a folder to see older chats. Use the **+** on a folder to start a chat there. To change its icon, right-click the folder and open **Project settings**.
+On web and desktop, **Project chats** opens to **Recents**. Expand **Pinned** to see chats you've pinned, or **Projects** to browse by folder. Each conversation appears once. Opening a folder moves its chats out of Recents, and closing it brings recent chats back. Search finds chats even in closed sections. This device remembers which sections and folders you leave open.
+
+Select **Show more** in a folder to see older chats. Use the **+** on a folder to start a chat there. To change its icon, right-click the folder and open **Project settings**.
 
 Use **Show inbox** beside Search for the original sections and thread groups. **Show project chats** switches back. Both actions are also in the command palette. The view is saved on this device.
 
-If your build has a **ChatGPT Dot** shortcut, select the paw below Search or find your dot by name in the command palette. In a local desktop thread it opens [ChatGPT Dots](https://chatgpt.com/dots) in the Browser panel. Sign in with the ChatGPT account that owns your dot. The panel uses your T3 browser profile and its [agent access settings](./browser.md#agent-browser-access). To keep your login in your regular browser, use the arrow beside the shortcut. Web, remote threads, and screens without a thread use your regular browser automatically. The shortcut sends no thread text or files to ChatGPT.
+Select the blue bar above the sidebar footer to open **Usage**. It shows the remaining allowance reported by your provider. Use **Customize sidebar** beside Settings to choose the shortcuts and usage meter on this device. You can still find Pull requests and Issues in the command palette.
+
+If your build has a **ChatGPT Dot** shortcut, select the paw to open [ChatGPT Dots](https://chatgpt.com/dots) in your regular browser. In a local desktop chat, the panel button beside the paw opens it in the app instead.
 
 - **Resize or hide** (web/desktop): Drag the sidebar's right edge past its minimum width to hide it; hover the left window edge and click or drag the handle to bring it back.
 - **Drop files onto a thread** (web/desktop): Drag files from your computer onto any thread row to open it and attach them to its composer.
@@ -77,7 +81,9 @@ Mobile cannot start a thread in a group, drag threads, add several selected thre
 
 ### Group threads by project (beta)
 
-Enable **Settings → Labs → Boring sidebar (group by project)** on web, desktop, or mobile (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Settled stay below. In this mode, the Working section and active thread reordering are disabled (dragging a thread onto the composer on web/desktop still works). On web and desktop, drop a thread on another project's folder to open **Move to project…** with that project chosen.
+On mobile, enable **Settings → Labs → Boring sidebar (group by project)** to group active threads into collapsible folders. Pinned threads stay above the folders. Snoozed and Settled stay below.
+
+On web and desktop, enable **Settings → Labs → Project chats**. Each folder includes active, snoozed, settled, and imported conversations in order of activity. You can drag a thread onto the composer or drop it on another project's folder to open **Move to project…** with that project chosen. Switch to **Inbox** to reorder individual threads or use the Working section.
 
 On web and desktop, set **Settings → General → Project order** to **Manual**, then drag a project heading onto another heading to move the folder and its threads. Pinned projects stay above unpinned projects.
 

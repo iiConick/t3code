@@ -238,7 +238,7 @@ export const make = Effect.gen(function* () {
       )
         return yield* missing();
       const history = yield* scanner
-        .readHistory(input.threadId)
+        .readHistory(input.threadId, project.id)
         .pipe(Effect.mapError(() => error("Could not read the Codex provider settings.")));
       if (!history)
         return yield* error(

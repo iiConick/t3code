@@ -3,8 +3,7 @@ import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { recordingFile } from "../files/voiceWaveform";
 import { Aimax } from "./companion/Aimax";
 import { ReferenceShelf } from "./companion/ReferenceShelf";
-import { Updates } from "./companion/Updates";
-import { Watch } from "./companion/Watch";
+import { useUpdateGuard } from "./companion/Updates";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
@@ -160,7 +159,10 @@ import {
   useRetainedContextPayloads,
 } from "./composerContextUndo";
 import { ComposerBanner } from "./ComposerBanner";
+import { EnhancePrompt } from "./EnhancePrompt";
+import { librarianModel } from "./projectBrain.logic";
 import { BrainComposerBar } from "./ProjectBrain";
+import { useProjectTools } from "./ProjectTools";
 import { ReadAloudBar } from "./ReadAloudBar";
 import { composerMainSurfaceClassName } from "./ComposerSurface";
 import { CollapsedComposerPromptPreview } from "./CollapsedComposerPromptPreview";
@@ -306,8 +308,7 @@ import { observeResize } from "~/lib/observeResize";
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
 
-import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon, PencilLineIcon } from "lucide-react";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCitationNavigation";
@@ -4619,25 +4620,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         context: { composerEmpty: true, turnRunning: true },
       });
   const aimaxKey = scopedThreadKey(routeThreadRef);
+  const projectLibrary = useProjectTools()?.library;
   const aimaxHistory = props.aimaxHistory ?? [];
-  const lastReply = aimaxHistory.findLast(
-    (entry) => entry.role === "assistant" && !entry.streaming,
-  );
   const aimaxScope = JSON.stringify([environmentId, activeProjectId ?? aimaxKey]);
   const aimaxBusy =
     submissionBlocked || isSendBusy || phase === "running" || phase === "connecting";
-  const submitVoiceQuestion = useStableCallback(() => {
-    if (
-      !aimaxBusy &&
-      !pendingApprovals.length &&
-      !pendingUserInputs.length &&
-      !isEditingQueuedMessage &&
-      promptRef.current.trim()
-    )
-      submitComposerStable(undefined, undefined, undefined, { afterDictation: true });
-  });
+  useUpdateGuard(aimaxBusy || voiceInputActive);
   const attachReferenceFiles = useStableCallback(addComposerAttachmentsAndFocus);
-  const [enhancement, setEnhancement] = useState<{ key: string; open: boolean } | null>(null);
   const canAssist = Boolean(
     (settings.composerAssistanceEnabled || settings.enhancePromptEnabled) &&
     canOperateThread &&
@@ -4651,17 +4640,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     !speechInput.freezesEditor &&
     !prompt.trimStart().startsWith("/") &&
     prompt.length <= 48000,
-  );
-  if (
-    enhancement &&
-    (enhancement.key !== composerDraftTargetKey ||
-      !canAssist ||
-      !settings.enhancePromptEnabled ||
-      !prompt.trim())
-  )
-    setEnhancement(null);
-  const closeEnhancement = useStableCallback(() =>
-    setEnhancement((previous) => (previous ? { ...previous, open: false } : null)),
   );
   const composerForm = (
     <form
@@ -4734,13 +4712,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         // Zero height, so the composer and its banners keep their place under the floating meter.
         <div className="relative">{dictationPill}</div>
       )}
-      <BrainComposerBar />
+      <BrainComposerBar reviewSkill={projectLibrary?.reviewSkill} quiet={projectLibrary?.quiet} />
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
-          {canAssist &&
-          activeProjectId &&
-          prompt.trim() &&
-          (settings.composerAssistanceEnabled || enhancement) ? (
+          {canAssist && activeProjectId && prompt.trim() && settings.composerAssistanceEnabled ? (
             <Suspense fallback={null}>
               <ComposerAssistance
                 key={composerDraftTargetKey}
@@ -4749,15 +4724,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 threadId={routeKind === "server" ? activeThreadId : null}
                 projectId={activeProjectId}
                 modelSelection={selectedModelSelection}
-                providers={providerInstanceEntries}
                 skills={selectedProviderSkills}
                 files={composerFiles}
-                images={composerImages}
                 prompt={prompt}
-                passive={settings.composerAssistanceEnabled}
                 clarification={settings.clarificationStyle}
-                open={Boolean(enhancement?.open)}
-                close={closeEnhancement}
                 replace={replaceAssistedDraft}
               />
             </Suspense>
@@ -5138,7 +5108,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               multipleModelSelections === null && (
                 <div
                   key={JSON.stringify([aimaxScope, aimaxKey])}
-                  className="mx-2 mb-1 grid max-h-[42vh] grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-0.5 overflow-y-auto"
+                  className="mx-2 max-h-[34vh] overflow-y-auto"
                 >
                   {activeProjectId ? (
                     <Aimax
@@ -5161,14 +5131,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       insert={insertComposerTextAtEndStable}
                     />
                   ) : null}
-                  <Watch
-                    draft={aimaxKey}
-                    speech={speechInput}
-                    empty={!hasMessageToSend}
-                    busy={aimaxBusy}
-                    reply={lastReply ?? null}
-                    submit={submitVoiceQuestion}
-                  />
                   <ReferenceShelf
                     scope={aimaxScope}
                     prompt={prompt}
@@ -5177,7 +5139,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     addFiles={attachReferenceFiles}
                     replace={applyPromptReplacementStable}
                   />
-                  <Updates busy={aimaxBusy || voiceInputActive} />
                 </div>
               )}
 
@@ -5202,25 +5163,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               >
                 {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
                 {canAssist && settings.enhancePromptEnabled && activeProjectId ? (
-                  <div className="me-1">
-                    <SharedTooltipTrigger
-                      label={gt`Enhance prompt`}
-                      render={
-                        <Button
-                          size="icon-sm"
-                          type="button"
-                          variant="ghost-muted"
-                          aria-label={gt`Enhance prompt`}
-                          disabled={!prompt.trim()}
-                          onClick={() =>
-                            setEnhancement({ key: composerDraftTargetKey, open: true })
-                          }
-                        />
-                      }
-                    >
-                      <PencilLineIcon className="size-4" />
-                    </SharedTooltipTrigger>
-                  </div>
+                  <EnhancePrompt
+                    key={composerDraftTargetKey}
+                    environmentId={environmentId}
+                    projectId={activeProjectId}
+                    threadId={routeKind === "server" ? activeThreadId : null}
+                    model={librarianModel(providerInstanceEntries, selectedModelSelection)}
+                    clarification={settings.clarificationStyle}
+                    prompt={prompt}
+                    replace={replaceAssistedDraft}
+                  />
                 ) : null}
                 <div
                   data-chat-composer-actions="right"

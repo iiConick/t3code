@@ -71,6 +71,117 @@ const review: ProjectBrainResult = {
     },
   ],
 };
+it("keeps handoffs and shared references local until a deliberate save or insert", async () => {
+  const old = { width: window.innerWidth, height: window.innerHeight };
+  const actions: ProjectBrainInput[] = [];
+  const inserted: string[] = [];
+  const path = "Session Summaries/2026-12-20 3456.md";
+  let saved = false;
+  let library: BrainLibrary = {
+    ...initial,
+    sharedNotes: [{ ...initial.notes[0]!, path: "Shared/Workflow.md", body: "Use a fixture." }],
+  };
+  try {
+    await page.viewport(390, 780);
+    await using _screen = await render(
+      <BrainDialog
+        projectName="DemoSynth"
+        project={project}
+        threadId={threadId}
+        initial="notes"
+        handoff={{
+          path,
+          request: "Check the release",
+          outcome: "Build passed",
+          followUp: "Test on device",
+          preference: false,
+        }}
+        hideHandoff={() => {
+          saved = true;
+        }}
+        write
+        model={null}
+        update={() => undefined}
+        close={() => undefined}
+        insert={(text) => {
+          inserted.push(text);
+          return true;
+        }}
+        request={async (input) => {
+          if (input.action !== "load") actions.push(input);
+          if (input.action === "save") {
+            library = {
+              ...library,
+              notes: [
+                ...library.notes,
+                { ...initial.notes[0]!, body: input.body, path: input.path },
+              ],
+            };
+          }
+          return { action: "library", library };
+        }}
+      />,
+    );
+    await button("Review handoff").click();
+    const draft = box("Markdown").element() as HTMLTextAreaElement;
+    expect(draft.value).toContain("Check the release");
+    expect(draft.value).toContain("Test on device");
+    expect(draft.value).toContain("t3-thread://");
+    expect(draft.value).not.toContain("Use a fixture");
+    expect(actions).toHaveLength(0);
+    await box("Markdown").fill("Reviewed outcome.");
+    await button("Save note").click();
+    await expect.element(button("New note")).toBeVisible();
+    expect(saved).toBe(true);
+    expect(actions).toMatchObject([
+      { action: "save", path, pinned: false, body: "Reviewed outcome." },
+    ]);
+    await expect.element(button("Review handoff")).not.toBeInTheDocument();
+    await page.getByText("Shared with this project", { exact: false }).click();
+    await page.getByText("Shared/Workflow.md").click();
+    expect(inserted).toHaveLength(0);
+    await button("Insert into chat").click();
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]).toContain("> Use a fixture.");
+    expect(actions).toHaveLength(1);
+  } finally {
+    await page.viewport(old.width, old.height);
+  }
+});
+
+it("leaves a personal notebook out of librarian review and shares only a checked save", async () => {
+  const actions: ProjectBrainInput[] = [];
+  const library = { ...initial, shareTargets: ["DemoSynth"] };
+  await using _screen = await render(
+    <BrainDialog
+      projectName="Private"
+      project={project}
+      threadId={null}
+      initial="review"
+      write
+      model={null}
+      update={() => undefined}
+      close={() => undefined}
+      insert={() => false}
+      request={async (input) => {
+        if (input.action !== "load") actions.push(input);
+        return { action: "library", library };
+      }}
+    />,
+  );
+  await expect.element(checkbox("Include project notes")).not.toBeChecked();
+  await button("Notes").click();
+  await button("New note").click();
+  await box("Note path").fill("Shared/Tips.md");
+  await box("Markdown").fill("Use a fixture.");
+  await expect.element(checkbox("Share with linked projects")).not.toBeChecked();
+  await checkbox("Share with linked projects").click();
+  expect(actions).toHaveLength(0);
+  await button("Save note").click();
+  await expect.element(button("New note")).toBeVisible();
+  expect(actions).toMatchObject([{ action: "save", share: true, pinned: false }]);
+});
+
 it("compares, edits, approves, skips and cancels librarian suggestions with a narrow tray", async () => {
   const old = { width: window.innerWidth, height: window.innerHeight };
   const saved: ProjectBrainInput[] = [];

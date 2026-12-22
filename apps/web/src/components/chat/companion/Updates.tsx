@@ -5,6 +5,7 @@ import { ArrowDownCircleIcon, XIcon } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { runningThreadKeepAliveAtom } from "~/state/threads";
 import { useStableCallback } from "../../../hooks/useStableCallback";
+import { Popover, PopoverTrigger, PopoverPopup, PopoverTitle } from "../../ui/popover";
 import { Button } from "../../ui/button";
 import { installDesktopUpdate } from "../../desktopUpdate.logic";
 
@@ -13,7 +14,23 @@ type UpdateStatus = {
   phase: "idle" | "checking" | "updating" | "failed" | "paused";
 };
 
-// The composer remounts on thread switches. Keep one offer and one request per desktop window.
+const busyChats = new Set<symbol>();
+const isBusy = () => busyChats.size > 0;
+
+export function useUpdateGuard(busy: boolean) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Share recording and submission activity with the desktop update control, including pop-outs.
+  useEffect(() => {
+    if (!busy) return;
+    const key = Symbol();
+    busyChats.add(key);
+    for (const listener of listeners) listener();
+    return () => {
+      busyChats.delete(key);
+      for (const listener of listeners) listener();
+    };
+  }, [busy]);
+}
+
 let status: UpdateStatus = { source: null, phase: "idle" };
 let checked = 0;
 const listeners = new Set<() => void>();
@@ -29,11 +46,22 @@ function publish(phase: UpdateStatus["phase"], source = status.source) {
   for (const listener of listeners) listener();
 }
 
-export function Updates({ busy }: { busy: boolean }) {
-  return window.desktopBridge?.companion ? <DesktopUpdates busy={busy} /> : null;
+export function Updates({ onOpenAbout }: { onOpenAbout: () => void }) {
+  const gt = useGT();
+  return window.desktopBridge?.companion ? (
+    <DesktopUpdates />
+  ) : (
+    <li className="flex">
+      <Button variant="ghost-muted" type="button" size="xs" onClick={onOpenAbout}>
+        <ArrowDownCircleIcon />
+        {gt`Updates`}
+      </Button>
+    </li>
+  );
 }
 
-function DesktopUpdates({ busy }: { busy: boolean }) {
+function DesktopUpdates() {
+  const busy = useSyncExternalStore(subscribe, isBusy);
   const gt = useGT();
   const bridge = window.desktopBridge;
   const { source, phase } = useSyncExternalStore(subscribe, snapshot);
@@ -93,7 +121,7 @@ function DesktopUpdates({ busy }: { busy: boolean }) {
       : available || ready || download
         ? gt`Update`
         : gt`Updates`;
-  const finishWork = gt`Finish active tasks, stop Watch and end voice input before updating.`;
+  const finishWork = gt`Finish active tasks and voice input before updating.`;
   const updateLabel = gt`Update and restart AIMAX`;
   const message = source
     ? {
@@ -115,86 +143,95 @@ function DesktopUpdates({ busy }: { busy: boolean }) {
   };
 
   return (
-    <>
-      <div className="col-start-4 row-start-1 justify-self-end">
-        <Button
-          size="xs"
-          variant={available || ready || download ? "secondary" : "ghost-muted"}
-          title={available ? (blocked ? finishWork : updateLabel) : label}
-          aria-label={available && !pending ? updateLabel : label}
-          aria-expanded={show}
-          disabled={updating || (available && pending)}
-          onClick={() => {
-            if (available) return apply();
-            setShow(!show);
-            if (!show && !ready && !download) void check(true);
-          }}
+    <li className="flex min-w-0">
+      <Popover
+        open={show}
+        onOpenChange={(open) => {
+          setShow(open);
+          if (open && !available && !ready && !download) void check(true);
+        }}
+      >
+        <PopoverTrigger
+          render={
+            <Button
+              type="button"
+              size="xs"
+              variant={available || ready || download ? "secondary" : "ghost-muted"}
+              title={available ? (blocked ? finishWork : updateLabel) : label}
+            />
+          }
         >
           <ArrowDownCircleIcon />
-          <span className="hidden sm:inline">{label}</span>
-        </Button>
-      </div>
-      {show && (
-        <div className="col-span-full row-start-3 flex flex-wrap items-center gap-2 rounded-lg border p-2 text-xs">
-          <div className="min-w-0 flex-1 break-words">
-            {source && (
-              <p className="truncate font-mono">
-                {gt`iiConick/t3code · ${source.branch} · ${source.current.slice(0, 8)}`}
-                {source.target && source.current !== source.target
-                  ? ` → ${source.target.slice(0, 8)}`
-                  : ""}
+          <span className="truncate">{label}</span>
+        </PopoverTrigger>
+        <PopoverPopup side="top" align="start">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <PopoverTitle className="w-full">{gt`Updates`}</PopoverTitle>
+            <div className="w-full break-words">
+              {source && (
+                <p className="truncate font-mono">
+                  {gt`iiConick/t3code · ${source.branch} · ${source.current.slice(0, 8)}`}
+                  {source.target && source.current !== source.target
+                    ? ` → ${source.target.slice(0, 8)}`
+                    : ""}
+                </p>
+              )}
+              <p role="status">
+                {phase === "failed"
+                  ? gt`Update failed. Check again to retry.`
+                  : phase === "checking"
+                    ? gt`Checking…`
+                    : phase === "updating"
+                      ? gt`Downloading and verifying the update…`
+                      : message}
               </p>
+            </div>
+            {available && !pending && (
+              <Button size="xs" disabled={blocked} onClick={apply}>
+                {gt`Update and restart`}
+              </Button>
             )}
-            <p role="status">
-              {phase === "failed"
-                ? gt`Update failed. Check again to retry.`
-                : phase === "checking"
-                  ? gt`Checking…`
-                  : phase === "updating"
-                    ? gt`Downloading and verifying the update…`
-                    : message}
-            </p>
+            {download && (
+              <Button
+                size="xs"
+                disabled={blocked || pending}
+                onClick={() => void bridge.downloadUpdate().catch(() => publish("failed"))}
+              >
+                {gt`Download`}
+              </Button>
+            )}
+            {ready && (
+              <Button
+                size="xs"
+                disabled={blocked || pending}
+                onClick={() =>
+                  void installDesktopUpdate(bridge, ready).catch(() => publish("failed"))
+                }
+              >
+                {gt`Restart and install`}
+              </Button>
+            )}
+            {!updating && (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={pending}
+                onClick={() => void check(true)}
+              >
+                {gt`Check`}
+              </Button>
+            )}
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={gt`Close`}
+              onClick={() => setShow(false)}
+            >
+              <XIcon />
+            </Button>
           </div>
-          {available && !pending && (
-            <Button size="xs" disabled={blocked} onClick={apply}>
-              {gt`Update and restart`}
-            </Button>
-          )}
-          {download && (
-            <Button
-              size="xs"
-              disabled={blocked || pending}
-              onClick={() => void bridge.downloadUpdate().catch(() => publish("failed"))}
-            >
-              {gt`Download`}
-            </Button>
-          )}
-          {ready && (
-            <Button
-              size="xs"
-              disabled={blocked || pending}
-              onClick={() =>
-                void installDesktopUpdate(bridge, ready).catch(() => publish("failed"))
-              }
-            >
-              {gt`Restart and install`}
-            </Button>
-          )}
-          {!updating && (
-            <Button size="xs" variant="outline" disabled={pending} onClick={() => void check(true)}>
-              {gt`Check`}
-            </Button>
-          )}
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label={gt`Close`}
-            onClick={() => setShow(false)}
-          >
-            <XIcon />
-          </Button>
-        </div>
-      )}
-    </>
+        </PopoverPopup>
+      </Popover>
+    </li>
   );
 }

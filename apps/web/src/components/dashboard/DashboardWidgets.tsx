@@ -164,7 +164,10 @@ function ProjectLinks() {
         <>
           <button type="button" className={row} onClick={() => brain.open("notes")}>
             <BrainIcon className="size-4 shrink-0 text-muted-foreground" />
-            <span className="flex-1">{gt`Second Brain`}</span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              {gt`Second Brain`}
+              <span className="truncate text-xs font-normal text-muted-foreground">{gt`Keep project notes for future chats`}</span>
+            </span>
             <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
           </button>
           <button type="button" className={row} onClick={() => brain.open("tray")}>
@@ -177,7 +180,10 @@ function ProjectLinks() {
       {skills ? (
         <button type="button" className={row} onClick={() => skills(null)}>
           <BookOpenIcon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="flex-1">{gt`Skill Manager`}</span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            {gt`Manage skills`}
+            <span className="truncate text-xs font-normal text-muted-foreground">{gt`Reuse instructions and review edits`}</span>
+          </span>
           <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       ) : (

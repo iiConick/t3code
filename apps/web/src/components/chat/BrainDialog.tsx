@@ -24,7 +24,12 @@ import type {
 } from "@t3tools/contracts";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle, DialogDescription } from "../ui/dialog";
-import { brainStatus, type BrainClip, type BrainTab } from "./projectBrain.logic";
+import {
+  brainStatus,
+  type BrainClip,
+  type BrainTab,
+  type SessionHandoff,
+} from "./projectBrain.logic";
 import { BrainHistory } from "./BrainHistory";
 import { BrainNotes } from "./BrainNotes";
 import { ContextTray } from "./ContextTray";
@@ -41,6 +46,8 @@ interface Props {
   project: ScopedProjectRef;
   initial: BrainTab;
   historyAvailable?: boolean;
+  handoff?: SessionHandoff | null;
+  hideHandoff?: () => void;
   threadId: ThreadId | null;
   model: ModelSelection | null;
   write: boolean;
@@ -56,7 +63,15 @@ type DialogInput = Exclude<ProjectBrainInput, StudioMissionInput | { action: "cl
 type Command = WithoutTarget<Exclude<DialogInput, { action: "status" | "load" }>>;
 export interface BrainView extends Pick<
   Props,
-  "project" | "threadId" | "write" | "model" | "follow" | "readSkills" | "installSkills"
+  | "project"
+  | "threadId"
+  | "write"
+  | "model"
+  | "follow"
+  | "readSkills"
+  | "installSkills"
+  | "handoff"
+  | "hideHandoff"
 > {
   library: BrainLibrary;
   busy: boolean;
@@ -156,6 +171,8 @@ export default function BrainDialog(props: Props) {
         readSkills: props.readSkills ?? false,
         installSkills: props.installSkills ?? false,
         threadId: props.threadId,
+        ...(props.handoff ? { handoff: props.handoff } : {}),
+        ...(props.hideHandoff ? { hideHandoff: props.hideHandoff } : {}),
         write: props.write,
         follow: props.follow,
         model: props.model,
@@ -225,6 +242,7 @@ export default function BrainDialog(props: Props) {
             <DialogTitle>{gt`Second Brain`}</DialogTitle>
             <DialogDescription>
               <span className="block truncate">{props.projectName}</span>
+              <span className="hidden sm:block">{gt`Save notes here. Use the context tray to share selected passages with this chat.`}</span>
             </DialogDescription>
           </div>
           {busy === "review" || busy === "history" ? (
@@ -263,7 +281,7 @@ export default function BrainDialog(props: Props) {
         </header>
         <nav className="flex shrink-0 items-center justify-between gap-1 overflow-x-auto border-b px-3 pb-2 sm:justify-start sm:px-5">
           {nav.map(([id, label, Icon]) => {
-            const active = id === tab || (id === "notes" && tab === "pins");
+            const active = id === tab || (id === "notes" && (tab === "pins" || tab === "handoff"));
             return (
               <Button
                 type="button"
@@ -353,7 +371,13 @@ export default function BrainDialog(props: Props) {
             ) : tab === "review" ? (
               <BrainLibrarian view={view!} />
             ) : (
-              <BrainNotes key={tab} view={view!} pinsOnly={tab === "pins"} seed={seed} />
+              <BrainNotes
+                key={tab}
+                view={view!}
+                pinsOnly={tab === "pins"}
+                reviewHandoff={tab === "handoff"}
+                seed={seed}
+              />
             )
           ) : busy ? (
             <div className="m-auto">

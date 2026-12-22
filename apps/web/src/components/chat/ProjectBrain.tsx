@@ -11,7 +11,15 @@ import {
 import { useAtomValue } from "@effect/atom-react";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { useReplyReview, type ReplyReview } from "./useReplyReview";
-import { BotIcon, BrainIcon, LayersIcon, ListPlusIcon, PinIcon, XIcon } from "lucide-react";
+import {
+  BotIcon,
+  BrainIcon,
+  LayersIcon,
+  ListPlusIcon,
+  NotebookPenIcon,
+  PinIcon,
+  XIcon,
+} from "lucide-react";
 import { randomUUID } from "~/lib/utils";
 import { useGT } from "gt-react";
 import {
@@ -37,6 +45,7 @@ import {
   resolveTray,
   estimatedTokens,
   pinnedContext,
+  sessionHandoff,
   type BrainClip,
   type BrainTab,
 } from "./projectBrain.logic";
@@ -49,6 +58,9 @@ const brainCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
 type Capture = (text: string, label: string, messageId?: MessageId) => void;
 interface Actions {
   historyAvailable: boolean;
+  readPins: () => Promise<string | null>;
+  hideHandoff: (() => void) | null;
+  instruction: string | undefined;
   readTray: () => Promise<string>;
   open: (tab: BrainTab) => void;
   capture: Capture | null;
@@ -77,6 +89,7 @@ export function useProjectBrain(input: {
   providers: readonly ProviderInstanceEntry[];
   newChat: boolean;
   finished: string | null;
+  messages?: Parameters<typeof sessionHandoff>[0];
 }) {
   const { project, routeKey, newChat, threadId } = input;
   const gt = useGT();
@@ -97,6 +110,7 @@ export function useProjectBrain(input: {
   const [snapshot, setSnapshot] = useState<{ key: string; value: BrainStatus } | null>(null);
   const [opened, setOpened] = useState<{ key: string; tab: BrainTab } | null>(null);
   const [dismissed, setDismissed] = useState("");
+  const [hiddenHandoff, setHiddenHandoff] = useState("");
   const [skipped, setSkipped] = useState<{ key: string; paths: readonly string[] } | null>(null);
   if (skipped && skipped.key !== key) setSkipped(null);
   if (opened && opened.key !== key) setOpened(null);
@@ -133,6 +147,39 @@ export function useProjectBrain(input: {
       ? status.pinned.filter((note) => !skipped?.paths.includes(note.path))
       : [];
   const pins = pinnedContext(pinned);
+  const handoff =
+    threadId && write && input.messages && !newChat
+      ? sessionHandoff(input.messages, input.finished)
+      : null;
+  const hideHandoff = () => setHiddenHandoff(key + handoff?.path);
+  async function readPins() {
+    if (!project || !key || !newChat || dismissed === key || (status && !pinned.length)) return "";
+    try {
+      const result = await request({
+        action: "status",
+        projectId: project.projectId,
+        includePins: true,
+      });
+      if (result.action !== "status") throw new Error(gt`Couldn’t read pinned notes.`);
+      const fresh = result.status;
+      setSnapshot({ key, value: fresh });
+      const next = pinnedContext(
+        fresh.pinned.filter((note) => !skipped?.paths.includes(note.path)),
+      );
+      if (status && next !== pins) {
+        toastManager.add({
+          type: "warning",
+          title: gt`Pinned notes changed. Review them and send again.`,
+        });
+        return null;
+      }
+      return next;
+    } catch {
+      toastManager.add({ type: "warning", title: gt`Couldn’t read pinned notes.` });
+      // A known preview must not be sent after a failed check. The user can still skip it.
+      return pins ? null : "";
+    }
+  }
   async function capture(text: string, label: string, messageId?: MessageId) {
     if (!project || !key || !write || !text.trim()) return false;
     if (text.length > BRAIN_TRAY_LIMIT) {
@@ -176,6 +223,9 @@ export function useProjectBrain(input: {
   const actions: Actions | null = key
     ? {
         historyAvailable,
+        readPins,
+        hideHandoff: handoff && hiddenHandoff !== key + handoff.path ? hideHandoff : null,
+        instruction: handoff?.instruction,
         open: (tab) => setOpened({ key, tab }),
         readTray: async () => {
           if (!project) throw new Error(gt`Open a project first`);
@@ -211,6 +261,8 @@ export function useProjectBrain(input: {
   return {
     actions,
     pins,
+    readPins:
+      key && newChat && (!status || pinned.length > 0) && dismissed !== key ? readPins : undefined,
     key,
     dialog:
       project && key && opened?.key === key
@@ -218,6 +270,8 @@ export function useProjectBrain(input: {
             project,
             threadId,
             historyAvailable,
+            handoff,
+            hideHandoff,
             initial: opened.tab,
             follow: {
               ...review,
@@ -287,26 +341,75 @@ export function BrainButton() {
       onClick={() => actions.open("notes")}
     >
       <BrainIcon />
-      <span className="hidden lg:inline">{gt`Brain`}</span>
+      <span>{gt`Second Brain`}</span>
     </Button>
   );
 }
 
-export function BrainComposerBar() {
+export function BrainComposerBar({
+  reviewSkill,
+  quiet,
+  inline,
+}: {
+  inline?: boolean;
+  reviewSkill?: ((text: string) => void) | undefined;
+  quiet?: boolean | undefined;
+}) {
   const actions = use(BrainContext);
   const gt = useGT();
   const job = actions?.review.job;
   if (
     !actions ||
-    (!actions.count && !actions.stale && !actions.pins && !job && !actions.restorePins)
+    (!actions.count &&
+      !actions.stale &&
+      !actions.pins &&
+      !job &&
+      !actions.restorePins &&
+      (!actions.hideHandoff || quiet))
   )
     return null;
   return (
     <div
-      className="flex flex-wrap items-center gap-1 px-3 pt-2.5 pb-1 text-xs text-muted-foreground"
+      className={
+        "flex flex-wrap items-center gap-1 text-xs text-muted-foreground" +
+        (inline ? "" : " px-3 pt-2.5 pb-1")
+      }
       aria-live="polite"
       data-testid="brain-composer-bar"
     >
+      {actions.hideHandoff && !quiet && !job ? (
+        <div className="flex items-center gap-0.5">
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost-muted"
+            onClick={() => actions.open("handoff")}
+          >
+            <NotebookPenIcon />
+            {gt`Review handoff`}
+          </Button>
+          {actions.instruction && reviewSkill ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => reviewSkill(actions.instruction!)}
+            >
+              {gt`Review skill`}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost-muted"
+            aria-label={gt`Dismiss handoff`}
+            title={gt`Dismiss handoff`}
+            onClick={actions.hideHandoff}
+          >
+            <XIcon />
+          </Button>
+        </div>
+      ) : null}
       {actions.count > 0 ? (
         <Button type="button" size="xs" variant="outline" onClick={() => actions.open("tray")}>
           <LayersIcon />
@@ -357,7 +460,11 @@ export function BrainComposerBar() {
           >
             <PinIcon />
             {actions.stale ? gt`Review changed pins` : gt`Pinned for first message`}
-            {actions.pins ? <span>~{estimatedTokens(actions.pins)}</span> : null}
+            {actions.pins ? (
+              <span>
+                ~{estimatedTokens(actions.pins)} {gt`tokens`}
+              </span>
+            ) : null}
           </Button>
           <Button
             type="button"

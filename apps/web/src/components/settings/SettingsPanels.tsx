@@ -1415,7 +1415,7 @@ export function ChatSettingsPanel() {
         />
         <SettingsRow
           {...setting("enhance-prompt")}
-          description={gt`Show a button to review and edit a stronger draft before sending. AI revisions use your Codex allowance.`}
+          description={gt`Rewrite your draft in place with Codex. Revert restores your first version. Each edit uses your allowance.`}
           control={
             <Switch
               checked={settings.enhancePromptEnabled}

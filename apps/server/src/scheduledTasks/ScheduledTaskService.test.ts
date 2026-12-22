@@ -3,6 +3,7 @@ import * as NodeUtil from "node:util";
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
+  DASHBOARD_WIDGET_PREFIX,
   EventId,
   MessageId,
   ProjectId,
@@ -1210,6 +1211,56 @@ it.effect("a bound run follows its thread when promotion moves it mid-send", () 
       assert.equal((yield* Fiber.join(staleSave)).task.sendMode, "queue");
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect(
+  "a widget keeps its scheduled answer through a pause and clears it on a prompt change",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const projectId = ProjectId.make("project:test");
+      const threadId = ThreadId.make("thread:widget");
+      const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+      const captured = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const layer = makeScheduledTaskServiceLayer({
+        sql,
+        adapters: [
+          makeCapturingCodexAdapter(captured, { response: "Today's answer", modelSelection }),
+        ],
+      });
+      yield* Effect.gen(function* () {
+        yield* seedThread(threadId, projectId);
+        const service = yield* ScheduledTaskService.ScheduledTaskService;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        const input = {
+          id: ScheduledTaskId.make("task:widget"),
+          title: "Pain points",
+          prompt: DASHBOARD_WIDGET_PREFIX + "What blocks users?",
+          enabled: true,
+          schedule: { type: "interval", everyMs: 3600000 },
+          projectId,
+          threadId,
+          threadMode: "fresh_session",
+          workspaceStrategy: { type: "root" },
+          modelSelection,
+          runtimeMode: "approval-required",
+          interactionMode: "default",
+        } as const;
+        yield* service.upsert(input);
+        yield* service.runNow({ id: input.id });
+        yield* worker.drain();
+        const settled = yield* service.subscribeList().pipe(
+          Stream.map(({ tasks }) => tasks[0]),
+          Stream.filter((task) => task?.lastRunInProgress !== true),
+          Stream.runHead,
+        );
+        assert.equal(Option.getOrUndefined(settled)?.widgetResult?.text, "Today's answer");
+        yield* service.setEnabled({ id: input.id, enabled: false });
+        assert.equal((yield* service.list()).tasks[0]?.widgetResult?.text, "Today's answer");
+        yield* service.upsert({ ...input, prompt: DASHBOARD_WIDGET_PREFIX + "Check a new topic" });
+        assert.isUndefined((yield* service.list()).tasks[0]?.widgetResult);
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
 it.effect("a fresh-session task launches one thread, then starts each later run fresh in it", () =>

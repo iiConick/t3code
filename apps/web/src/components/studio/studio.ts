@@ -17,7 +17,11 @@ import { type ModelSelection, ThreadId } from "@t3tools/contracts";
 import { getLocalStorageItem, useLocalStorage } from "../../hooks/useLocalStorage";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { newThreadId, newMessageId } from "../../lib/utils";
-import { providerInstanceEntriesFor, isProviderInstancePickerReady } from "../../providerInstances";
+import {
+  type ProviderInstanceEntry,
+  providerInstanceEntriesFor,
+  isProviderInstancePickerReady,
+} from "../../providerInstances";
 import { useEnvironmentProviders } from "../../state/environments";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { threadEnvironment } from "../../state/threads";
@@ -49,6 +53,7 @@ export type Studio = {
   project: EnvironmentProject;
   canLaunch: boolean;
   models: readonly StudioModel[];
+  providers?: readonly ProviderInstanceEntry[];
   launch: (input: StudioLaunch) => Promise<string>;
   open: (id: string) => void;
   status: (id: string) => RunState;
@@ -134,8 +139,14 @@ function runState(t: EnvironmentThreadShell | undefined): RunState {
       return "pending";
   }
 }
-const submitting = new Set<string>();
-export function useStudio(space: Space, project: EnvironmentProject): Studio {
+export type ProjectAgent = Pick<
+  Studio,
+  "key" | "project" | "canLaunch" | "models" | "providers" | "threads" | "open" | "status"
+>;
+export function useProjectAgent(
+  space: Pick<Space, "key" | "threads" | "openThread" | "canChat" | "connecting">,
+  project: EnvironmentProject,
+): ProjectAgent {
   const gt = useGT();
   const environmentId = project.environmentId;
   const key = JSON.stringify([space.key, projectKey(project)]);
@@ -188,6 +199,24 @@ export function useStudio(space: Space, project: EnvironmentProject): Studio {
         }
     }
   }
+  return {
+    key,
+    project,
+    providers: entries,
+    models,
+    threads: space.threads,
+    canLaunch: space.canChat && !space.connecting && models.length > 0,
+    open: (id) => space.openThread(ThreadId.make(id)),
+    status: (id) => runState(space.threads.find((t) => t.id === id)),
+  };
+}
+
+const submitting = new Set<string>();
+export function useStudio(space: Space, project: EnvironmentProject): Studio {
+  const gt = useGT();
+  const environmentId = project.environmentId;
+  const agent = useProjectAgent(space, project);
+  const { key, models, canLaunch } = agent;
   const start = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
   const interrupt = useOrchestrationCommand(threadEnvironment.interruptTurn, {
     reportFailure: false,
@@ -199,7 +228,6 @@ export function useStudio(space: Space, project: EnvironmentProject): Studio {
     ),
   );
   const branch = vcs?.refName ?? null;
-  const canLaunch = space.canChat && !space.connecting && models.length > 0;
   function requireThread(id: string) {
     const t = space.threads.find((t) => t.id === id);
     if (!t) throw new Error(gt`This chat is unavailable in the selected project.`);
@@ -281,17 +309,11 @@ export function useStudio(space: Space, project: EnvironmentProject): Studio {
     }
   }
   return {
-    key,
-    project,
-    canLaunch,
-    models,
-    threads: space.threads,
+    ...agent,
     branch,
     revision: vcs?.headSha ?? null,
     dirty: vcs?.hasWorkingTreeChanges ?? false,
     launch,
-    open: (id) => space.openThread(ThreadId.make(id)),
-    status: (id) => runState(space.threads.find((t) => t.id === id)),
     async stop(id) {
       const result = await interrupt({ environmentId, input: { threadId: requireThread(id).id } });
       if (result._tag !== "Success") throw squashAtomCommandFailure(result);

@@ -47,10 +47,42 @@ function chooseFile(container: HTMLElement, body: string) {
 function profiles() {
   return {
     [Symbol.dispose]() {
-      for (const key of [alice, bob]) removeLocalStorageItem(key);
+      for (const key of [alice, bob]) {
+        removeLocalStorageItem(key);
+        removeLocalStorageItem(
+          "aimax:brief-settings:" + key + ":" + activeBoard(initialDashboard).id,
+        );
+      }
     },
   };
 }
+
+it("filters topics locally and switches the briefing without losing the draft", async () => {
+  using _profiles = profiles();
+  using requests = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}"));
+  await using screen = await render(<App profile={alice} gallery={false} />);
+  const draft = field("New message");
+  const topic = button("Briefing topic");
+  await draft.fill("Compare my two designs");
+  await topic.click();
+  const search = page.getByPlaceholder("Search");
+  await search.fill("private-project-name");
+  await expect.element(page.getByText("No results found.")).toBeVisible();
+  await search.fill("blen");
+  await page.getByRole("menuitem", { name: "Blender" }).click();
+  await expect.element(topic).toHaveTextContent("Blender");
+  await expect.element(draft).toHaveValue("Compare my two designs");
+  await screen.rerender(<App profile={bob} gallery={false} />);
+  await expect.element(topic).toHaveTextContent("coding agents");
+  await screen.rerender(<App profile={alice} gallery={false} />);
+  await expect.element(topic).toHaveTextContent("Blender");
+  expect(requests.mock.calls.some(([url]) => String(url).includes("private-project-name"))).toBe(
+    false,
+  );
+  await topic.click();
+  await page.getByRole("menuitem", { name: /Automatic/ }).click();
+  await expect.element(topic).toHaveTextContent("coding agents");
+});
 
 it("downloads an add-on without personal state, previews inert text and installs only after review", async () => {
   using _profiles = profiles();
@@ -184,7 +216,8 @@ it("transfers only selected cards into a fresh dashboard and preserves the desti
   await using screen = await render(<App profile={alice} gallery={false} />);
   await field("Scratchpad").fill("Leave this private.");
   await page.getByRole("checkbox", { name: "Verify the main user journey" }).click();
-  await button("Manage dashboards").click();
+  await button("Dashboard options").click();
+  await page.getByRole("menuitem", { name: "Manage dashboards" }).click();
   await button("Export layout").click();
   await field("Dashboard name").fill("Team starter");
   await page.getByRole("dialog").getByRole("checkbox", { name: "Launch checklist" }).click();

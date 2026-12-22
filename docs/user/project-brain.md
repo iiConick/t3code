@@ -1,8 +1,23 @@
 # Second Brain and the context tray
 
-Open **Brain** next to **Skills** in a project chat in T3 Code on desktop or web. Each project on each T3 server has its own notebook and context tray. Chats and worktrees in that project share them. Scratch chats do not have a project notebook.
+Open **New chat**, choose a project and select **Second Brain** above the message box. In an existing chat, use **Project tools → Second Brain**. Each project on each server has its own notebook and context tray. Chats and worktrees in that project share them. Scratch chats do not have a project notebook.
 
 Use the **tray** to choose what goes into a prompt. Use **notes** to keep information across chats. The **librarian** can turn selected material into proposed notes, and you decide which files to save.
+
+## Start and finish a chat
+
+1. Open **Pinned for first message** to inspect the approved text. The dashboard and regular composer check the pins again before sending. If a pin changes while you write, your draft stays in place. Review the change or select **Skip pins for this chat**.
+2. In **Notes**, open the overview for a readable preview. Choose **Edit** to change it. **Add to context** collects one-off references. Check the contents of the tray before using **Insert into chat**.
+3. After an eligible completed reply, choose **Review handoff**. The local draft quotes parts of the latest request and answer and links to the chat. It can miss earlier decisions and sensitive details. Check the name, facts and privacy before choosing **Save note**. Closing the draft leaves the notebook unchanged. Pin only text you want sent with new chats.
+4. Use **Librarian** to propose broader changes from sources you select. Only start a model review when you want to use your model allowance. Review every change before saving.
+
+## Shared guidance
+
+On a host with linked notebooks, **Shared with this project** offers individual read-only notes. Open a note and select **Insert into chat** to copy it into your draft. Shared notes stay out of automatic pins, tray collections and Librarian input unless you explicitly include their text. Anyone with access to the receiving project can read the shared revision.
+
+In the source notebook, check the list beside **Share with linked projects** before saving. Clear the checkbox and save to stop future access. Editing a file outside the app invalidates its shared revision until reviewed again. Existing copies in messages or open windows can remain. Notebook access controls do not restrict programs with access to the filesystem.
+
+Host administrators can opt in with a local `second-brain/sharing.json` in the server state directory. Set `owner` to the source project ID, `folder` to its existing local notebook root and `readers` to a list of objects with `projectId` and `title`. The host checks the project IDs, exact folder and approved file revisions. Keep this file outside the notebook and any synced folders.
 
 ## Try it with an existing project
 
@@ -19,7 +34,7 @@ You can also use **Save as note** on a clip or **New note** in the notebook. Nei
 
 ## Recover an older Codex conversation
 
-Open the imported chat on its original T3 host and choose **Brain → History**. **Browse history** on the import notice is a shortcut. The chat timeline keeps its first prompt and recent messages. History reads the original conversation on demand, including the middle of long imports.
+Open the imported chat on the host with the original transcript and choose **Project tools → Second Brain → History**. **Browse history** on the import notice is a shortcut. The chat timeline keeps its first prompt and recent messages. History reads the original conversation on demand, including the middle of long imports. A restored link belongs only to the matching project and import on that host.
 
 1. Choose **Browse** to start at the beginning, or enter a phrase and choose **Search**. Filter to **Prompts** or **Replies** and use the page number to jump. Large conversations can take a few minutes to open. Changing pages keeps your selections.
 2. Check the messages that matter. Long messages are split into numbered parts. Choose **Draft note** to edit and save a linked Markdown note, or **Add to tray** to gather them into a single clip in conversation order.

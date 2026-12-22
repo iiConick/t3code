@@ -2,6 +2,7 @@
 // open on the main thread, because the Effect FileSystem queues behind the pinned libuv pool.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodeSqlite from "node:sqlite";
@@ -1206,6 +1207,33 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
           ),
         );
         expect(history?.messages.map((m) => m.text)).toEqual(["First"]);
+        const configBaseDir = yield* makeTempDir("t3code-recovered-");
+        yield* Effect.gen(function* () {
+          const { stateDir } = yield* ServerConfig.ServerConfig;
+          const scanner = yield* AgentSessionScanner.AgentSessionScanner;
+          const threadId = ThreadId.make("import:codex:r1");
+          const projectId = "my-project";
+          const dir = path.join(stateDir, "history-links");
+          const hash = (text: string) => NodeCrypto.createHash("sha256").update(text).digest("hex");
+          const record = path.join(dir, hash(JSON.stringify([projectId, threadId])) + ".json");
+          const link = { threadId, projectId, source: outcome.source };
+          yield* fs.makeDirectory(dir, { recursive: true });
+          yield* fs.writeFileString(record, JSON.stringify({ ...link, projectId: "other" }));
+          expect(yield* scanner.readHistory(threadId, projectId)).toBeNull();
+          const indexed = JSON.stringify({ threadId, projectId, messages: history?.messages });
+          const indexHash = hash(indexed);
+          yield* fs.writeFileString(record, JSON.stringify({ ...link, indexHash }));
+          yield* fs.writeFileString(
+            path.join(dir, indexHash + ".index"),
+            indexed.replace("First", "Tampered"),
+          );
+          expect(yield* scanner.readHistory(threadId, projectId)).toEqual(history);
+          expect(yield* scanner.readHistory(threadId, "other")).toBeNull();
+          expect(yield* scanner.readHistory(threadId)).toBeNull();
+          yield* fs.writeFileString(path.join(dir, indexHash + ".index"), indexed);
+          yield* fs.remove(filePath);
+          expect(yield* scanner.readHistory(threadId, projectId)).toBeNull();
+        }).pipe(Effect.provide(layerScannerTest({ ...input, configBaseDir })));
       }),
     );
   });
