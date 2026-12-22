@@ -28,10 +28,12 @@ test(
     };
     const box = (name: string) => screen.getByRole("textbox", name, { exact: true });
     const tile = (id: string) => browser.locator('[data-card-id="' + id + '"]');
+    const projectTool = (name: string) => tile("tools").getByRole("button", name, { exact: false });
     const main = browser.locator('[role="main"]');
     const nav = (name: string) => main.getByRole("button", name, { exact: true });
     const dialog = screen.getByRole("dialog");
     const action = (name: string) => dialog.getByRole("button", name, { exact: true });
+    await button("Project tools").waitFor({ timeout: 120000 });
     await screen
       .getByText("first fixture turn complete", { exact: true })
       .first()
@@ -43,12 +45,12 @@ test(
     );
     await screen.getByRole("checkbox", "Verify the main user journey").click();
     await screen.getByRole("checkbox", "Run regression tests").click();
-    await tile("tools").getByRole("button", "Manage skills", { exact: false }).waitFor();
+    await projectTool("Manage skills").waitFor();
     expect(
       await browser.evaluate(() => document.body.innerText.includes("Couldn’t save the dashboard")),
     ).toBe(false);
     await app.screenshot("dash-home");
-    await tile("tools").getByRole("button", "Second Brain", { exact: false }).click();
+    await projectTool("Second Brain").click();
     await action("New note").waitFor();
     await browser.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
@@ -185,8 +187,8 @@ test(
     await action("Save").click();
     await app.open("/");
     await screen.getByRole("heading", "Research desk", { exact: true }).waitFor();
-    await button("Skill Manager").waitFor({ timeout: 15000 });
-    await button("Second Brain").waitFor();
+    await projectTool("Manage skills").waitFor({ timeout: 15000 });
+    await projectTool("Second Brain").waitFor();
     await app.screenshot("dash-research");
     await dashboardOption("Manage dashboards");
     await action("Export layout").click();
